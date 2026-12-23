@@ -59,3 +59,161 @@ create index if not exists ai_reservations_creator_status_idx
 -- Ledger entries are append-only. Revoke mutation rights from ordinary app roles;
 -- privileged server-side operations should use narrowly scoped database functions.
 revoke update, delete on public.creator_fee_ledger from anon, authenticated;
+
+
+-- Atomic reservation: call this before making any external AI provider request.
+-- Credits are positive ledger amounts; AI debits are negative.
+create or replace function public.reserve_ai_generation(
+  p_creator_account_id uuid,
+  p_idempotency_key text,
+  p_provider text,
+  p_model text,
+  p_estimated_cost_usd numeric,
+  p_character_id uuid default null,
+  p_token_mint text default null
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_existing public.ai_generation_reservations%rowtype;
+  v_balance numeric(18, 8);
+  v_reserved numeric(18, 8);
+  v_reservation_id uuid;
+begin
+  if p_estimated_cost_usd is null or p_estimated_cost_usd <= 0 then
+    raise exception 'Estimated AI cost must be positive';
+  end if;
+
+  perform 1 from public.creator_accounts
+   where id = p_creator_account_id
+   for update;
+  if not found then
+    raise exception 'Creator account not found';
+  end if;
+
+  select * into v_existing
+    from public.ai_generation_reservations
+   where creator_account_id = p_creator_account_id
+     and idempotency_key = p_idempotency_key;
+
+  if found then
+    if v_existing.provider <> p_provider
+       or v_existing.model <> p_model
+       or v_existing.estimated_cost_usd <> p_estimated_cost_usd then
+      raise exception 'Idempotency key was already used with different request parameters';
+    end if;
+    return v_existing.id;
+  end if;
+
+  select coalesce(sum(amount_usd), 0) into v_balance
+    from public.creator_fee_ledger
+   where creator_account_id = p_creator_account_id;
+
+  select coalesce(sum(estimated_cost_usd), 0) into v_reserved
+    from public.ai_generation_reservations
+   where creator_account_id = p_creator_account_id
+     and status = 'reserved';
+
+  if v_balance - v_reserved < p_estimated_cost_usd then
+    raise exception 'Insufficient creator funds: AI generation was not started';
+  end if;
+
+  insert into public.ai_generation_reservations (
+    creator_account_id, character_id, token_mint, idempotency_key,
+    provider, model, estimated_cost_usd
+  ) values (
+    p_creator_account_id, p_character_id, p_token_mint, p_idempotency_key,
+    p_provider, p_model, p_estimated_cost_usd
+  ) returning id into v_reservation_id;
+
+  return v_reservation_id;
+end;
+$$;
+
+-- Settle only against the reserved ceiling. If the provider estimate is too low,
+-- the server must use a higher safe estimate/limit before submitting the job.
+create or replace function public.settle_ai_generation(
+  p_reservation_id uuid,
+  p_actual_cost_usd numeric,
+  p_usage_units jsonb default '{}'::jsonb,
+  p_provider_job_id text default null
+) returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_reservation public.ai_generation_reservations%rowtype;
+begin
+  if p_actual_cost_usd is null or p_actual_cost_usd < 0 then
+    raise exception 'Actual AI cost cannot be negative';
+  end if;
+
+  select * into v_reservation
+    from public.ai_generation_reservations
+   where id = p_reservation_id
+   for update;
+
+  if not found then
+    raise exception 'AI reservation not found';
+  end if;
+  if v_reservation.status <> 'reserved' then
+    raise exception 'AI reservation is already finalized';
+  end if;
+  if p_actual_cost_usd > v_reservation.estimated_cost_usd then
+    raise exception 'Actual cost exceeds reserved ceiling; manual reconciliation required';
+  end if;
+
+  if p_actual_cost_usd > 0 then
+    insert into public.creator_fee_ledger (
+      creator_account_id, entry_type, amount_usd, source,
+      source_event_id, token_mint, character_id, ai_job_id, metadata
+    ) values (
+      v_reservation.creator_account_id, 'ai_usage_debit', -p_actual_cost_usd,
+      'idolab_ai', v_reservation.id::text, v_reservation.token_mint,
+      v_reservation.character_id, v_reservation.id,
+      jsonb_build_object('provider', v_reservation.provider, 'model', v_reservation.model)
+    );
+  end if;
+
+  update public.ai_generation_reservations
+     set status = 'settled',
+         actual_cost_usd = p_actual_cost_usd,
+         usage_units = coalesce(p_usage_units, '{}'::jsonb),
+         provider_job_id = p_provider_job_id,
+         settled_at = now()
+   where id = p_reservation_id;
+end;
+$$;
+
+create or replace function public.release_ai_generation(
+  p_reservation_id uuid,
+  p_failure_reason text default null
+) returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.ai_generation_reservations
+     set status = 'released',
+         usage_units = jsonb_build_object('release_reason', coalesce(p_failure_reason, 'cancelled')),
+         settled_at = now()
+   where id = p_reservation_id
+     and status = 'reserved';
+
+  if not found then
+    raise exception 'AI reservation not found or already finalized';
+  end if;
+end;
+$$;
+
+-- Only trusted server-side code should execute these accounting functions.
+revoke all on function public.reserve_ai_generation(uuid, text, text, text, numeric, uuid, text) from public, anon, authenticated;
+revoke all on function public.settle_ai_generation(uuid, numeric, jsonb, text) from public, anon, authenticated;
+revoke all on function public.release_ai_generation(uuid, text) from public, anon, authenticated;
+grant execute on function public.reserve_ai_generation(uuid, text, text, text, numeric, uuid, text) to service_role;
+grant execute on function public.settle_ai_generation(uuid, numeric, jsonb, text) to service_role;
+grant execute on function public.release_ai_generation(uuid, text) to service_role;
