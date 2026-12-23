@@ -11,7 +11,7 @@ const json = (body: unknown, status = 200) =>
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405 });
+  if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405);
   const authorization = req.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) return json({ error: "authentication_required" }, 401);
 
