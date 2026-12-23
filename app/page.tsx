@@ -1,21 +1,116 @@
 "use client";
-import {useState} from "react";
-import {ArrowRight,ArrowUpRight,Orbit,Sparkles,Wallet,Menu,X,Coins,Image as ImageIcon,AudioLines,ShieldCheck} from "lucide-react";
 
-const idols=[{name:"MIRA",tag:"THE AFTERGLOW",desc:"A midnight radio host with a voice that makes strangers stay.",bg:"linear-gradient(135deg,#785158,#292b35)",skin:"linear-gradient(140deg,#e0b5a1,#80545e)"},{name:"KAIRO",tag:"THE SIGNAL",desc:"An internet-native storyteller decoding the noise.",bg:"linear-gradient(135deg,#435b72,#292b35)",skin:"linear-gradient(140deg,#b7c5d3,#526b86)"},{name:"NOA",tag:"THE DAYDREAM",desc:"Soft chaos, sharp taste, and a universe of her own.",bg:"linear-gradient(135deg,#71644c,#292b35)",skin:"linear-gradient(140deg,#e4cf9f,#8c7657)"}];
-export default function Home(){const [active,setActive]=useState(0);const [menu,setMenu]=useState(false);return <main>
-<header className="shell" style={{height:78,display:"flex",alignItems:"center",justifyContent:"space-between",borderBottom:"1px solid var(--line)"}}>
-<a href="#" style={{display:"flex",alignItems:"center",gap:10,fontWeight:700,letterSpacing:".18em"}}><span style={{width:31,height:31,border:"1px solid var(--coral)",borderRadius:9,display:"grid",placeItems:"center",color:"var(--coral)"}}><Orbit size={17}/></span>IDO<span style={{color:"var(--coral)",marginLeft:-10}}>LAB</span></a>
-<nav className="desktop-nav" style={{display:"flex",gap:30}}><a className="navlink" href="#studio">Studio</a><a className="navlink" href="#launchpad">Launchpad</a><a className="navlink" href="#ecosystem">Ecosystem</a></nav>
-<div className="desktop-nav" style={{display:"flex",gap:9}}><a className="btn" href="#launchpad"><Wallet size={14}/> Wallet</a><a className="btn primary" href="#studio">Enter IDOLAB <ArrowUpRight size={14}/></a></div>
-<button className="mobile-only" onClick={()=>setMenu(!menu)} style={{background:"none",border:0,color:"var(--text)"}}>{menu?<X/>:<Menu/>}</button>
-</header>{menu&&<nav className="shell" style={{display:"grid",gap:18,padding:20}}><a href="#studio">Studio</a><a href="#launchpad">Launchpad</a><a href="#ecosystem">Ecosystem</a></nav>}
-<section className="shell hero" style={{padding:"76px 0 88px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:48,alignItems:"center"}}>
-<div><div className="eyebrow">● &nbsp; THE VIRTUAL CREATOR ECONOMY</div><h1 className="display" style={{fontSize:"clamp(54px,7vw,82px)",lineHeight:.98,fontWeight:600,margin:"24px 0"}}>Create an icon.<br/><span style={{color:"var(--coral)"}}>Launch a world.</span></h1><p className="muted" style={{fontSize:15,lineHeight:1.85,maxWidth:470}}>Build virtual personalities, create their content, and launch their tokens on Solana. One identity. An entire creator economy.</p><div style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:30}}><a className="btn primary" href="#studio">Create a character <ArrowRight size={15}/></a><a className="btn" href="#launchpad">Explore launchpad <ArrowUpRight size={14}/></a></div><div style={{display:"flex",gap:28,marginTop:46,paddingTop:20,borderTop:"1px solid var(--line)",fontSize:10,color:"var(--muted)"}}><span><b style={{display:"block",fontSize:16,color:"var(--text)"}}>SOLANA</b>Native ecosystem</span><span><b style={{display:"block",fontSize:16,color:"var(--text)"}}>CREATOR</b>Owned identity</span><span><b style={{display:"block",fontSize:16,color:"var(--text)"}}>ON-CHAIN</b>Token launches</span></div></div>
-<div className="hero-art card" style={{minHeight:480,position:"relative",overflow:"hidden",background:"radial-gradient(ellipse at 50% 35%,#62565d,#30313a 52%,#24252b)"}}><div style={{position:"absolute",inset:0,opacity:.28,backgroundImage:"linear-gradient(#ffffff09 1px,transparent 1px),linear-gradient(90deg,#ffffff09 1px,transparent 1px)",backgroundSize:"34px 34px"}}/><span className="eyebrow" style={{position:"absolute",top:22,left:22}}>IDOL / 001 — CHARACTER FILE</span><div style={{position:"absolute",inset:"65px 0 65px",display:"grid",placeItems:"center"}}><div className="avatar" style={{width:245,height:295,background:"linear-gradient(140deg,#e0b5a1,#80545e)",borderRadius:"48% 48% 38% 38%"}}/></div><div style={{position:"absolute",bottom:22,left:24}}><div className="eyebrow">FEATURED CREATOR</div><div className="display" style={{fontSize:26,marginTop:5}}>MIRA <span style={{fontSize:11,color:"var(--coral)"}}>001</span></div></div><Sparkles style={{position:"absolute",right:22,top:22,color:"var(--gold)"}}/></div>
-</section>
-<section id="studio" className="section"><div className="shell"><div className="eyebrow">THE CHARACTER STUDIO</div><div style={{display:"flex",justifyContent:"space-between",alignItems:"end",gap:20,flexWrap:"wrap"}}><h2>Personalities with a point of view.</h2><p className="muted" style={{maxWidth:330,fontSize:13,lineHeight:1.7}}>Build a virtual personality with a distinct identity, voice and presence.</p></div><div className="grid3" style={{marginTop:28}}>{idols.map((c,i)=><button key={c.name} onClick={()=>setActive(i)} className="card" style={{padding:0,textAlign:"left",overflow:"hidden",color:"var(--text)",cursor:"pointer",borderColor:active===i?"var(--coral)":"var(--line)"}}><div className="portrait" style={{background:c.bg}}><span className="eyebrow" style={{position:"absolute",top:15,left:16}}>IDOL / 00{i+1}</span><div className="avatar" style={{background:c.skin}}/></div><div style={{padding:19}}><div className="eyebrow">{c.tag}</div><h3 className="display" style={{fontSize:23,margin:"8px 0"}}>{c.name}</h3><p className="muted" style={{fontSize:12,lineHeight:1.7,minHeight:42}}>{c.desc}</p><div style={{borderTop:"1px solid var(--line)",paddingTop:13,fontSize:10,color:"var(--muted)",display:"flex",justifyContent:"space-between"}}>VIRTUAL CREATOR <ArrowUpRight size={14}/></div></div></button>)}</div><div className="card" style={{marginTop:16,padding:22,display:"flex",justifyContent:"space-between",alignItems:"center",gap:18,flexWrap:"wrap"}}><div><div className="eyebrow">SELECTED CHARACTER</div><div className="display" style={{fontSize:24,marginTop:5}}>{idols[active].name}</div><p className="muted" style={{fontSize:12,marginBottom:0}}>{idols[active].desc}</p></div><a className="btn primary" href="#launchpad">Build this identity <ArrowRight size={14}/></a></div></div></section>
-<section id="launchpad" className="section"><div className="shell"><div className="eyebrow">SOLANA LAUNCHPAD</div><h2>Turn an identity into an on-chain asset.</h2><p className="muted" style={{maxWidth:620,lineHeight:1.8,fontSize:14}}>A creator-first launch flow designed around Solana. Configure a token, review launch parameters and authorize transactions from your own wallet.</p><div className="grid3" style={{marginTop:30}}><div className="card" style={{padding:22}}><Coins color="var(--coral)"/><h3>Token configuration</h3><p className="muted" style={{fontSize:12,lineHeight:1.7}}>Set token name, ticker, description, image and metadata for your character.</p></div><div className="card" style={{padding:22}}><Wallet color="var(--blue)"/><h3>Creator-authorized</h3><p className="muted" style={{fontSize:12,lineHeight:1.7}}>Connect a Solana wallet and sign transactions yourself. IDOLAB never asks for seed phrases.</p></div><div className="card" style={{padding:22}}><ShieldCheck color="var(--gold)"/><h3>Fee transparency</h3><p className="muted" style={{fontSize:12,lineHeight:1.7}}>Review creator and platform fee allocations before authorizing any supported sharing setup.</p></div></div><div className="card" style={{padding:22,marginTop:16,display:"flex",justifyContent:"space-between",alignItems:"center",gap:20,flexWrap:"wrap"}}><div><div className="eyebrow">LAUNCH ACCESS</div><b style={{display:"block",marginTop:7}}>Solana launch integration</b><span className="muted" style={{fontSize:12}}>Wallet and launch execution setup is the next engineering milestone.</span></div><a className="btn primary" href="https://pump.fun" target="_blank" rel="noreferrer">Pump.fun <ArrowUpRight size={14}/></a></div></div></section>
-<section id="ecosystem" className="section"><div className="shell"><div className="eyebrow">THE IDOLAB LOOP</div><h2>From character to creator economy.</h2><div className="grid3" style={{marginTop:28}}>{[{n:"01",t:"Create",d:"Define the character, personality, visual identity and lore.",icon:<Sparkles/>},{n:"02",t:"Publish",d:"Produce social content and build an audience around the identity.",icon:<AudioLines/>},{n:"03",t:"Launch",d:"Bring the community on-chain with a transparent Solana token launch.",icon:<Coins/>}].map(s=><div className="card" key={s.n} style={{padding:23}}><div style={{display:"flex",justifyContent:"space-between",color:"var(--coral)"}}><span className="eyebrow">{s.n}</span>{s.icon}</div><h3 className="display" style={{fontSize:24}}>{s.t}</h3><p className="muted" style={{fontSize:12,lineHeight:1.7}}>{s.d}</p></div>)}</div></div></section>
-<footer className="shell" style={{padding:"30px 0",display:"flex",justifyContent:"space-between",gap:15,flexWrap:"wrap",fontSize:11,color:"var(--muted)"}}><b style={{letterSpacing:".18em",color:"var(--text)"}}>IDOLAB</b><span>Built for the Solana creator economy.</span><span>© 2026 IDOLAB</span></footer>
-</main>}
+import { useMemo, useState } from "react";
+import { Orbit, Sparkles, Coins, Wallet, Image as ImageIcon, Plus, ArrowUpRight, ChevronRight, LayoutDashboard, UserRound, CircleDollarSign, ShieldCheck, LockKeyhole, Check, Menu, X } from "lucide-react";
+
+type Character = { id: number; name: string; archetype: string; bio: string; look: string; };
+type CoinDraft = { name: string; ticker: string; description: string; characterId: number | null; };
+
+const starterCharacters: Character[] = [
+  { id: 1, name: "Mira", archetype: "Virtual creator", bio: "A midnight radio host with a voice that makes strangers stay.", look: "Warm editorial styling, dark auburn hair, studio headphones." },
+  { id: 2, name: "Kairo", archetype: "Digital storyteller", bio: "An internet-native storyteller decoding the noise.", look: "Modern streetwear, cool blue palette, understated accessories." }
+];
+
+export default function Home() {
+  const [section, setSection] = useState("studio");
+  const [characters, setCharacters] = useState<Character[]>(starterCharacters);
+  const [selectedId, setSelectedId] = useState(1);
+  const [name, setName] = useState("");
+  const [archetype, setArchetype] = useState("Virtual creator");
+  const [bio, setBio] = useState("");
+  const [look, setLook] = useState("");
+  const [coin, setCoin] = useState<CoinDraft>({ name: "", ticker: "", description: "", characterId: 1 });
+  const [notice, setNotice] = useState("");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const selected = characters.find(c => c.id === selectedId) || characters[0];
+  const assigned = characters.find(c => c.id === coin.characterId);
+  const nav = [
+    { id: "studio", label: "Character studio", icon: UserRound },
+    { id: "launch", label: "Token launch", icon: Coins },
+    { id: "economy", label: "Creator economy", icon: CircleDollarSign }
+  ];
+
+  const saveCharacter = () => {
+    if (!name.trim() || !bio.trim()) { setNotice("Add a character name and personality before saving."); return; }
+    const item = { id: Date.now(), name: name.trim(), archetype, bio: bio.trim(), look: look.trim() };
+    setCharacters(prev => [...prev, item]);
+    setSelectedId(item.id);
+    setCoin(prev => ({ ...prev, characterId: item.id }));
+    setName(""); setBio(""); setLook("");
+    setNotice("Character profile created in this session. AI portrait generation and cloud saving are not connected yet.");
+  };
+
+  const saveCoinDraft = () => {
+    if (!coin.name.trim() || !coin.ticker.trim() || !coin.characterId) {
+      setNotice("Add a token name, ticker and assigned character first."); return;
+    }
+    setNotice(`Launch draft saved in this session for ${coin.name} ($${coin.ticker.toUpperCase()}). No transaction was sent.`);
+  };
+
+  const go = (id: string) => { setSection(id); setNotice(""); setMobileOpen(false); };
+  const shortAddress = "Not connected";
+
+  return <main className="app-shell">
+    <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
+      <a className="brand" href="#" onClick={() => go("studio")}><span className="brand-mark"><Orbit size={18}/></span><span>IDO<span className="brand-accent">LAB</span></span></a>
+      <div className="workspace-label">WORKSPACE</div>
+      <nav className="side-nav">{nav.map(item => <button key={item.id} className={section === item.id ? "side-link active" : "side-link"} onClick={() => go(item.id)}><item.icon size={17}/>{item.label}{section === item.id && <span className="active-dot"/>}</button>)}</nav>
+      <div className="sidebar-bottom"><div className="funding-card"><div className="funding-icon"><LockKeyhole size={16}/></div><b>Creator-funded AI</b><p>Generation only runs against that creator’s cleared fee balance.</p><span className="status-pill"><span/> Funding controls planned</span></div><div className="profile-row"><div className="profile-avatar">I</div><div><b>IDOLAB workspace</b><small>Solana ecosystem</small></div></div></div>
+    </aside>
+
+    <section className="main-panel">
+      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X/> : <Menu/>}</button><div className="breadcrumb">Workspace <ChevronRight size={14}/><b>{nav.find(n => n.id === section)?.label}</b></div><div className="top-actions"><span className="network-tag"><span/> Solana</span><button className="wallet-button" onClick={() => setNotice("Wallet connection is the next integration step. No wallet is connected and no transaction can be signed yet.")}><Wallet size={15}/> Connect wallet</button></div></header>
+
+      <div className="content">
+        {notice && <div className="notice"><Check size={16}/><span>{notice}</span><button onClick={() => setNotice("")}>×</button></div>}
+
+        {section === "studio" && <>
+          <div className="page-heading"><div><div className="eyebrow">YOUR CREATOR WORKSPACE</div><h1>Character studio</h1><p>Build a distinct virtual identity, then assign it to a token.</p></div><div className="heading-chip"><Sparkles size={15}/> Character profiles</div></div>
+          <div className="studio-layout">
+            <div className="panel character-list-panel"><div className="panel-heading"><div><h2>Your characters</h2><p>{characters.length} profiles in this session</p></div><span className="count-badge">{characters.length}</span></div>
+              <div className="character-list">{characters.map((c,i)=><button key={c.id} className={selectedId === c.id ? "character-row chosen" : "character-row"} onClick={() => setSelectedId(c.id)}><div className={`character-thumb thumb-${i%3}`}>{c.name.slice(0,1).toUpperCase()}</div><div className="character-info"><b>{c.name}</b><small>{c.archetype}</small></div><ChevronRight size={16}/></button>)}</div>
+              <div className="panel-footnote"><ShieldCheck size={14}/> Character ownership is tied to the creator account in the production backend.</div>
+            </div>
+            <div className="panel character-detail"><div className="detail-top"><div><div className="eyebrow">CHARACTER PROFILE</div><h2>{selected?.name || "Select a character"}</h2></div><span className="draft-tag">LOCAL SESSION</span></div>
+              <div className="character-preview"><div className="preview-orbit orbit-one"/><div className="preview-orbit orbit-two"/><div className="preview-person">{selected?.name.slice(0,1).toUpperCase()}</div><div className="preview-caption"><span>IDENTITY FILE</span><b>{selected?.archetype}</b></div></div>
+              <div className="profile-copy"><label>PERSONALITY / BIO</label><p>{selected?.bio}</p><label>VISUAL DIRECTION</label><p>{selected?.look || "No visual direction added yet."}</p></div>
+              <div className="detail-actions"><button className="secondary-button" onClick={() => {setCoin(p=>({...p,characterId:selected?.id || null}));go("launch");}}>Assign to a coin <ArrowUpRight size={15}/></button><button className="quiet-button" onClick={() => setNotice("AI portrait and content generation will unlock after creator-fee funding and provider billing are connected.")}><ImageIcon size={15}/> Generate content <LockKeyhole size={13}/></button></div>
+            </div>
+          </div>
+          <div className="panel create-panel"><div className="panel-heading"><div><div className="eyebrow">NEW IDENTITY</div><h2>Create a character profile</h2><p>Define the character first. AI-generated assets will be added once creator-funded billing is live.</p></div><div className="create-icon"><Plus size={18}/></div></div>
+            <div className="form-grid"><div className="field"><label>CHARACTER NAME</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. NOVA"/></div><div className="field"><label>CHARACTER TYPE</label><select value={archetype} onChange={e=>setArchetype(e.target.value)}><option>Virtual creator</option><option>Streamer</option><option>Digital artist</option><option>Music personality</option><option>Community character</option></select></div><div className="field full"><label>PERSONALITY AND BIO</label><textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="Who are they? What do they talk about? What makes them recognisable?"/></div><div className="field full"><label>VISUAL DIRECTION</label><input value={look} onChange={e=>setLook(e.target.value)} placeholder="Appearance, fashion, mood, colours, accessories..."/></div></div>
+            <div className="form-footer"><span>Profiles are currently session-only; cloud persistence is not connected.</span><button className="primary-button" onClick={saveCharacter}>Create profile <ArrowUpRight size={15}/></button></div>
+          </div>
+        </>}
+
+        {section === "launch" && <>
+          <div className="page-heading"><div><div className="eyebrow">SOLANA TOKEN WORKFLOW</div><h1>Launch a coin</h1><p>Assign a character identity and prepare token details for launch.</p></div><div className="heading-chip"><Coins size={15}/> Pump.fun integration target</div></div>
+          <div className="launch-layout">
+            <div className="panel launch-form"><div className="panel-heading"><div><h2>Token details</h2><p>Prepare the coin's identity and metadata.</p></div><span className="step-label">STEP 01 / 02</span></div>
+              <div className="field"><label>TOKEN NAME</label><input value={coin.name} onChange={e=>setCoin(p=>({...p,name:e.target.value}))} placeholder="e.g. MIRA"/></div>
+              <div className="field"><label>TICKER</label><input maxLength={10} value={coin.ticker} onChange={e=>setCoin(p=>({...p,ticker:e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"")}))} placeholder="e.g. MIRA"/></div>
+              <div className="field"><label>DESCRIPTION</label><textarea value={coin.description} onChange={e=>setCoin(p=>({...p,description:e.target.value}))} placeholder="Describe the coin and the character's world..."/></div>
+              <div className="field"><label>ASSIGNED CHARACTER</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value ? Number(e.target.value) : null}))}><option value="">Choose a character</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select></div>
+              <div className="launch-warning"><LockKeyhole size={17}/><div><b>Launch execution is not connected yet</b><p>This screen prepares a draft only. Wallet signing, metadata upload and Pump.fun transaction submission still need integration and testing.</p></div></div>
+              <button className="primary-button full-button" onClick={saveCoinDraft}>Save launch draft <ArrowUpRight size={15}/></button>
+            </div>
+            <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">TOKEN PREVIEW</div><div className="coin-avatar">{assigned?.name.slice(0,1).toUpperCase() || <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>CHARACTER</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
+              <div className="panel checklist"><h3>Before launch</h3><div><Check size={15}/> Character assigned</div><div><Check size={15}/> Token details prepared</div><div className="pending-check"><LockKeyhole size={15}/> Wallet authorization</div><div className="pending-check"><LockKeyhole size={15}/> Pump.fun execution</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div>
+            </div>
+          </div>
+        </>}
+
+        {section === "economy" && <>
+          <div className="page-heading"><div><div className="eyebrow">CREATOR REVENUE & COSTS</div><h1>Creator economy</h1><p>AI content must be funded by the creator's own cleared coin fees or an explicit top-up.</p></div><div className="heading-chip"><ShieldCheck size={15}/> No platform subsidy</div></div>
+          <div className="balance-grid"><div className="panel balance-card"><span>AVAILABLE CREATOR FUNDS</span><strong>—</strong><small>Awaiting verified fee ingestion</small></div><div className="panel balance-card"><span>RESERVED FOR AI</span><strong>—</strong><small>No generation jobs connected</small></div><div className="panel balance-card"><span>AI COSTS TO DATE</span><strong>—</strong><small>Usage metering not connected</small></div></div>
+          <div className="panel economy-panel"><div className="panel-heading"><div><h2>Funding rules</h2><p>How the creator-funded model will work.</p></div><span className="draft-tag">DESIGNED</span></div>
+            <div className="rule-row"><div className="rule-icon"><Coins size={17}/></div><div><b>Creator fees are the primary funding source</b><p>Only fees actually received and attributed to this creator count as available funds.</p></div></div>
+            <div className="rule-row"><div className="rule-icon"><LockKeyhole size={17}/></div><div><b>Reserve before generating</b><p>Each AI request reserves its maximum expected cost before calling the provider. Insufficient funds means no generation.</p></div></div>
+            <div className="rule-row"><div className="rule-icon"><CircleDollarSign size={17}/></div><div><b>Creator balances never cross-fund</b><p>Each creator's ledger is isolated. IDOLAB platform revenue is accounted for separately.</p></div></div>
+            <div className="integration-note"><b>Not live yet</b><p>The database accounting foundation is in the repository. Fee ingestion, live balances, AI provider billing and settlement still need credentials and end-to-end testing.</p></div>
+          </div>
+        </>}
+      </div>
+    </section>
+  </main>;
+}
