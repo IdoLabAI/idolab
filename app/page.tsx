@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
-import { Orbit, Sparkles, Coins, Wallet, Plus, ArrowUpRight, ChevronRight, UserRound, CircleDollarSign, ShieldCheck, LockKeyhole, Check, Menu, X, Radio, Mic2, Video, Heart, WandSparkles, Headphones, Clapperboard, LogOut, Cloud, CloudOff, Upload, ExternalLink } from "lucide-react";\nimport { useWallet, useConnection } from "@solana/wallet-adapter-react";\nimport { WalletMultiButton } from "@solana/wallet-adapter-react-ui";\nimport { Keypair, VersionedTransaction } from "@solana/web3.js";
+import { Orbit, Sparkles, Coins, Wallet, Plus, ArrowUpRight, ChevronRight, UserRound, CircleDollarSign, ShieldCheck, LockKeyhole, Check, Menu, X, Radio, Mic2, Video, Heart, WandSparkles, Headphones, Clapperboard, LogOut, Cloud, CloudOff, Upload, ExternalLink } from "lucide-react";
+import { useWallet, useConnection } from "@solana/wallet-adapter-react";
+import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import { Keypair, VersionedTransaction } from "@solana/web3.js";
 
 type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; };
 type CoinDraft = { name: string; ticker: string; description: string; characterId: string | null; };
@@ -43,8 +46,19 @@ export default function Home() {
   const [authBusy, setAuthBusy] = useState(false);
   const [loadingCharacters, setLoadingCharacters] = useState(false);
   const [coinDraftId, setCoinDraftId] = useState<string | null>(null);
-  const [savingCoinDraft, setSavingCoinDraft] = useState(false);\n  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this virtual creator to their audience.");\n  const [generatedContent, setGeneratedContent] = useState("");\n  const [generating, setGenerating] = useState(false);\n  const [creatorBalance, setCreatorBalance] = useState<{ available_usd: number; reserved_usd: number; lifetime_funded_usd: number; lifetime_spent_usd: number } | null>(null);\n  const [balanceLoading, setBalanceLoading] = useState(false);\n  const [tokenImage, setTokenImage] = useState<File | null>(null);\n  const [initialBuySol, setInitialBuySol] = useState("0.01");\n  const [launching, setLaunching] = useState(false);\n  const [launchResult, setLaunchResult] = useState<{ mint: string; signature: string } | null>(null);
-  const { publicKey, signTransaction } = useWallet();\n  const { connection } = useConnection();\n  const selected = characters.find(c => c.id === selectedId) || characters[0];
+  const [savingCoinDraft, setSavingCoinDraft] = useState(false);
+  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this virtual creator to their audience.");
+  const [generatedContent, setGeneratedContent] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [creatorBalance, setCreatorBalance] = useState<{ available_usd: number; reserved_usd: number; lifetime_funded_usd: number; lifetime_spent_usd: number } | null>(null);
+  const [balanceLoading, setBalanceLoading] = useState(false);
+  const [tokenImage, setTokenImage] = useState<File | null>(null);
+  const [initialBuySol, setInitialBuySol] = useState("0.01");
+  const [launching, setLaunching] = useState(false);
+  const [launchResult, setLaunchResult] = useState<{ mint: string; signature: string } | null>(null);
+  const { publicKey, signTransaction } = useWallet();
+  const { connection } = useConnection();
+  const selected = characters.find(c => c.id === selectedId) || characters[0];
   const assigned = characters.find(c => c.id === coin.characterId);
   const nav = [
     { id: "studio", label: "VTuber studio", icon: UserRound },
