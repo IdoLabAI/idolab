@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 import { Orbit, Sparkles, Coins, Wallet, Plus, ArrowUpRight, ChevronRight, UserRound, CircleDollarSign, ShieldCheck, LockKeyhole, Check, Menu, X, Radio, Mic2, Video, Heart, WandSparkles, Headphones, Clapperboard, LogOut, Cloud, CloudOff } from "lucide-react";
 
 type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; };
@@ -10,7 +10,7 @@ type DbCharacter = { id: string; name: string; archetype: string; bio: string; l
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabase: SupabaseClient | null = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
+const supabase = supabaseUrl && supabaseAnonKey ? createBrowserClient(supabaseUrl, supabaseAnonKey) : null;
 
 const starterCharacters: Character[] = [
   { id: "demo-mira", name: "Mira", archetype: "Late-night streamer", bio: "A midnight radio host who turns internet rabbit holes into conversations worth staying up for.", look: "Auburn layered hair, studio headphones, soft streetwear and warm coral accents.", style: "mira", source: "demo" },
@@ -98,7 +98,7 @@ export default function Home() {
     if (!supabase) { setNotice("Database isn't configured yet. Add the Supabase URL and anon key to the hosting environment first."); return; }
     if (!email.trim()) { setNotice("Enter your email address to receive a secure sign-in link."); return; }
     setAuthBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: window.location.origin } });
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
     setAuthBusy(false);
     setNotice(error ? `Sign-in failed: ${error.message}` : "Check your email for the secure IDOLAB sign-in link. Your saved characters will load after sign-in.");
   };
