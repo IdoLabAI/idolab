@@ -26,7 +26,7 @@
 .launch-button{margin-top:10px}
 .launch-result{display:flex;flex-direction:column;gap:7px;margin-top:14px;padding:13px;border:1px solid #4c8177;border-radius:9px;background:#20332f;font-size:9px;color:#d4f1e5;overflow-wrap:anywhere}
 .launch-result a{display:flex;align-items:center;gap:5px;color:#e7b4d0;text-decoration:none;margin-top:3px}
-.wallet-adapter-button.wallet-button{height:34px;min-height:34px;padding:0 12px;border-radius:8px;background:#302b46;color:#f3efff;font:600 9px inherit}
+.wallet-adapter-button.wallet-button{height:34px;min-height:34px;padding:0 12px;border-radius:8px;background:#302b46;color:#f3efff;font-family:inherit;font-size:9px;font-weight:600}
 .wallet-adapter-button.wallet-button:hover{background:#45385c}
 .wallet-adapter-modal-wrapper{background:#202536}
 @media(max-width:650px){.wallet-adapter-button.wallet-button{height:31px;min-height:31px;padding:0 8px;font-size:8px}}
