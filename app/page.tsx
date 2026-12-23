@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
-import { Orbit, Sparkles, Coins, Wallet, Plus, ArrowUpRight, ChevronRight, UserRound, CircleDollarSign, ShieldCheck, LockKeyhole, Check, Menu, X, Radio, Mic2, Video, Heart, WandSparkles, Headphones, Clapperboard, LogOut, Cloud, CloudOff } from "lucide-react";
+import { Orbit, Sparkles, Coins, Wallet, Plus, ArrowUpRight, ChevronRight, UserRound, CircleDollarSign, ShieldCheck, LockKeyhole, Check, Menu, X, Radio, Mic2, Video, Heart, WandSparkles, Headphones, Clapperboard, LogOut, Cloud, CloudOff, Upload, ExternalLink } from "lucide-react";\nimport { useWallet, useConnection } from "@solana/wallet-adapter-react";\nimport { WalletMultiButton } from "@solana/wallet-adapter-react-ui";\nimport { Keypair, VersionedTransaction } from "@solana/web3.js";
 
 type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; };
 type CoinDraft = { name: string; ticker: string; description: string; characterId: string | null; };
@@ -43,8 +43,8 @@ export default function Home() {
   const [authBusy, setAuthBusy] = useState(false);
   const [loadingCharacters, setLoadingCharacters] = useState(false);
   const [coinDraftId, setCoinDraftId] = useState<string | null>(null);
-  const [savingCoinDraft, setSavingCoinDraft] = useState(false);\n  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this virtual creator to their audience.");\n  const [generatedContent, setGeneratedContent] = useState("");\n  const [generating, setGenerating] = useState(false);\n  const [creatorBalance, setCreatorBalance] = useState<{ available_usd: number; reserved_usd: number; lifetime_funded_usd: number; lifetime_spent_usd: number } | null>(null);\n  const [balanceLoading, setBalanceLoading] = useState(false);
-  const selected = characters.find(c => c.id === selectedId) || characters[0];
+  const [savingCoinDraft, setSavingCoinDraft] = useState(false);\n  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this virtual creator to their audience.");\n  const [generatedContent, setGeneratedContent] = useState("");\n  const [generating, setGenerating] = useState(false);\n  const [creatorBalance, setCreatorBalance] = useState<{ available_usd: number; reserved_usd: number; lifetime_funded_usd: number; lifetime_spent_usd: number } | null>(null);\n  const [balanceLoading, setBalanceLoading] = useState(false);\n  const [tokenImage, setTokenImage] = useState<File | null>(null);\n  const [initialBuySol, setInitialBuySol] = useState("0.01");\n  const [launching, setLaunching] = useState(false);\n  const [launchResult, setLaunchResult] = useState<{ mint: string; signature: string } | null>(null);
+  const { publicKey, signTransaction } = useWallet();\n  const { connection } = useConnection();\n  const selected = characters.find(c => c.id === selectedId) || characters[0];
   const assigned = characters.find(c => c.id === coin.characterId);
   const nav = [
     { id: "studio", label: "VTuber studio", icon: UserRound },
@@ -165,6 +165,110 @@ export default function Home() {
     setNotice(`Content generated. Creator account charged $ ${Number(data.charged_usd || 0).toFixed(6)}.`);
   };
 
+  const launchToken = async () => {
+    if (!supabase || !userId) { setNotice("Sign in before launching a token."); return; }
+    if (!publicKey || !signTransaction) { setNotice("Connect your Phantom wallet first. Your wallet will sign and pay for the launch."); return; }
+    if (!coin.name.trim() || !/^[A-Z0-9]{1,10}$/.test(coin.ticker.trim().toUpperCase())) { setNotice("Enter a token name and a ticker of 1–10 letters or numbers."); return; }
+    if (!tokenImage) { setNotice("Upload a PNG, JPG or WebP token image first."); return; }
+    const buyAmount = Number(initialBuySol);
+    if (!Number.isFinite(buyAmount) || buyAmount < 0.0001 || buyAmount > 10) { setNotice("Initial buy must be between 0.0001 and 10 SOL."); return; }
+
+    setLaunching(true); setNotice(""); setLaunchResult(null);
+    const mintKeypair = Keypair.generate();
+    const mint = mintKeypair.publicKey.toBase58();
+    const extension = tokenImage.type === "image/png" ? "png" : tokenImage.type === "image/webp" ? "webp" : "jpg";
+    const imagePath = `${userId}/${mint}.${extension}`;
+    try {
+      const imageUpload = await supabase.storage.from("token-assets").upload(imagePath, tokenImage, {
+        contentType: tokenImage.type, upsert: false,
+      });
+      if (imageUpload.error) throw new Error(`Image upload failed: ${imageUpload.error.message}`);
+      const imageUrl = supabase.storage.from("token-assets").getPublicUrl(imagePath).data.publicUrl;
+      const metadata = {
+        name: coin.name.trim(),
+        symbol: coin.ticker.trim().toUpperCase(),
+        description: coin.description.trim(),
+        image: imageUrl,
+        createdOn: "https://pump.fun",
+        showName: true,
+      };
+      const metadataPath = `${userId}/${mint}.json`;
+      const metadataUpload = await supabase.storage.from("token-assets").upload(
+        metadataPath,
+        new Blob([JSON.stringify(metadata)], { type: "application/json" }),
+        { contentType: "application/json", upsert: false },
+      );
+      if (metadataUpload.error) throw new Error(`Metadata upload failed: ${metadataUpload.error.message}`);
+      const metadataUri = supabase.storage.from("token-assets").getPublicUrl(metadataPath).data.publicUrl;
+
+      const draftPayload = {
+        user_id: userId,
+        character_id: assigned?.source === "database" ? assigned.id : null,
+        name: coin.name.trim(),
+        ticker: coin.ticker.trim().toUpperCase(),
+        description: coin.description.trim(),
+        status: "submitted",
+        updated_at: new Date().toISOString(),
+      };
+      const draftResult = coinDraftId
+        ? await supabase.from("coin_drafts").update(draftPayload).eq("id", coinDraftId).eq("user_id", userId).select("id").single()
+        : await supabase.from("coin_drafts").insert(draftPayload).select("id").single();
+      if (draftResult.error) throw new Error(`Could not save launch record: ${draftResult.error.message}`);
+      const draftId = draftResult.data.id;
+      setCoinDraftId(draftId);
+
+      const txResponse = await fetch("https://pumpportal.fun/api/trade-local", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          publicKey: publicKey.toBase58(),
+          action: "create",
+          tokenMetadata: { name: metadata.name, symbol: metadata.symbol, uri: metadataUri },
+          mint,
+          denominatedInSol: "true",
+          amount: buyAmount,
+          slippage: 10,
+          priorityFee: 0.00005,
+          pool: "pump",
+        }),
+      });
+      if (!txResponse.ok) {
+        const detail = await txResponse.text();
+        throw new Error(`PumpPortal could not build the launch transaction: ${detail.slice(0, 240)}`);
+      }
+      const txBytes = new Uint8Array(await txResponse.arrayBuffer());
+      const transaction = VersionedTransaction.deserialize(txBytes);
+      transaction.sign([mintKeypair]);
+      const signedTransaction = await signTransaction(transaction);
+      const signature = await connection.sendRawTransaction(signedTransaction.serialize(), {
+        skipPreflight: false,
+        maxRetries: 3,
+        preflightCommitment: "confirmed",
+      });
+      const confirmation = await connection.confirmTransaction(signature, "confirmed");
+      if (confirmation.value.err) throw new Error("The Solana network rejected the launch transaction. Check your wallet balance and retry.");
+
+      const saved = await supabase.from("coin_drafts").update({
+        status: "launched",
+        token_mint: mint,
+        tx_signature: signature,
+        metadata_uri: metadataUri,
+        launched_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", draftId).eq("user_id", userId);
+      setLaunchResult({ mint, signature });
+      if (saved.error) {
+        setNotice(`Token launched, but the receipt could not be saved: ${saved.error.message}`);
+      } else {
+        setNotice("Token launch confirmed on Solana. Your connected wallet paid the transaction.");
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Token launch failed. No success was recorded.");
+    } finally {
+      setLaunching(false);
+    }
+  };
+
   const saveCoinDraft = async () => {
     if (!coin.name.trim() || !coin.ticker.trim()) { setNotice("Add a token name and ticker first."); return; }
     if (!supabase || !userId) { setNotice("Sign in before saving a launch draft. Drafts are stored privately in your account."); return; }
@@ -198,8 +302,8 @@ export default function Home() {
     <section className="main-panel">
       <header className="topbar"><button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X/> : <Menu/>}</button><div className="breadcrumb">Creator space <ChevronRight size={14}/><b>{nav.find(n => n.id === section)?.label}</b></div><div className="top-actions">
         <span className="network-tag"><span/> SOLANA</span>
-        {userEmail ? <><span className="signed-in"><Cloud size={13}/> Saved to account</span><button className="wallet-button" onClick={signOut}><LogOut size={14}/> Sign out</button></> :
-          <>{supabase ? <><input className="auth-email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Your email"/><button className="wallet-button" onClick={signIn} disabled={authBusy}>{authBusy ? "Sending…" : "Sign in"}</button></> : <span className="signed-in"><CloudOff size={13}/> Database setup needed</span>}<button className="wallet-button" onClick={() => setNotice("Solana wallet connection is a separate integration step. No wallet is connected yet.")}><Wallet size={14}/> Wallet</button></>}
+        {userEmail ? <><span className="signed-in"><Cloud size={13}/> Saved to account</span><WalletMultiButton className="wallet-button" /><button className="wallet-button" onClick={signOut}><LogOut size={14}/> Sign out</button></> :
+          <>{supabase ? <><input className="auth-email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Your email"/><button className="wallet-button" onClick={signIn} disabled={authBusy}>{authBusy ? "Sending…" : "Sign in"}</button></> : <span className="signed-in"><CloudOff size={13}/> Database setup needed</span>}<WalletMultiButton className="wallet-button" /></>}
       </div></header>
 
       <div className="content">
@@ -241,8 +345,12 @@ export default function Home() {
             <div className="field"><label>TICKER</label><input maxLength={10} value={coin.ticker} onChange={e=>setCoin(p=>({...p,ticker:e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"")}))} placeholder="e.g. MIRA"/></div>
             <div className="field"><label>DESCRIPTION</label><textarea value={coin.description} onChange={e=>setCoin(p=>({...p,description:e.target.value}))} placeholder="Describe the coin, creator and character's world..."/></div>
             <div className="field"><label>ASSIGNED VTUBER</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value || null}))}><option value="">Choose a character</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select></div>
-            <div className="launch-warning"><LockKeyhole size={17}/><div><b>Launch execution is not connected yet</b><p>This prepares a draft only. Wallet signing, metadata upload, Pump.fun submission and fee routing still need integration and testing.</p></div></div>
-            <button className="primary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft}>{savingCoinDraft ? "Saving…" : "Save launch draft"} <ArrowUpRight size={15}/></button></div>
+            <div className="field"><label>TOKEN IMAGE</label><label className="upload-field"><Upload size={16}/><span>{tokenImage ? tokenImage.name : "Choose PNG, JPG or WebP image (max 5 MB)"}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTokenImage(e.target.files?.[0] || null)}/></label></div>
+            <div className="field"><label>INITIAL BUY (SOL)</label><input type="number" min="0.0001" max="10" step="0.001" value={initialBuySol} onChange={e=>setInitialBuySol(e.target.value)}/><small>Paid directly by the connected wallet. Review the amount in Phantom before signing.</small></div>
+            <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>IDOLAB uploads the image and metadata, requests a PumpPortal local transaction, then your connected wallet signs and pays. Pump.fun, network and any applicable trading fees are separate.</p></div></div>
+            <button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft}>{savingCoinDraft ? "Saving…" : "Save launch draft"} <ArrowUpRight size={15}/></button>
+            <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || !userEmail || !publicKey || !tokenImage}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
+            {launchResult && <div className="launch-result"><b>Launch confirmed</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a></div>}</div>
             <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">CREATOR COIN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>VIRTUAL CREATOR</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
             <div className="panel checklist"><h3>Launch readiness</h3><div><Check size={15}/> Character selected</div><div><Check size={15}/> Token identity prepared</div><div className="pending-check"><LockKeyhole size={15}/> Wallet authorization</div><div className="pending-check"><LockKeyhole size={15}/> Pump.fun execution</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div></div></div>
         </>}
