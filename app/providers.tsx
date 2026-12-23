@@ -1,18 +1,24 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ComponentType, type ReactNode } from "react";
 import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
 import { WalletModalProvider } from "@solana/wallet-adapter-react-ui";
 import { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+// Normalize wallet-adapter JSX types at this boundary. The packages can
+// expose React declarations newer than this app's React 18 runtime.
+const TypedConnectionProvider = ConnectionProvider as unknown as ComponentType<any>;
+const TypedWalletProvider = WalletProvider as unknown as ComponentType<any>;
+const TypedWalletModalProvider = WalletModalProvider as unknown as ComponentType<any>;
+
+export function Providers({ children }: { children: ReactNode }) {
   const endpoint = "https://api.mainnet-beta.solana.com";
   const wallets = useMemo(() => [new PhantomWalletAdapter()], []);
   return (
-    <ConnectionProvider endpoint={endpoint}>
-      <WalletProvider wallets={wallets} autoConnect>
-        <WalletModalProvider>{children}</WalletModalProvider>
-      </WalletProvider>
-    </ConnectionProvider>
+    <TypedConnectionProvider endpoint={endpoint}>
+      <TypedWalletProvider wallets={wallets} autoConnect>
+        <TypedWalletModalProvider>{children}</TypedWalletModalProvider>
+      </TypedWalletProvider>
+    </TypedConnectionProvider>
   );
 }
