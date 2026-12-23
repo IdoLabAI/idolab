@@ -56,6 +56,12 @@ create table if not exists public.ai_generation_reservations (
 create index if not exists ai_reservations_creator_status_idx
   on public.ai_generation_reservations (creator_account_id, status);
 
+-- These accounting tables are server-only. RLS is enabled as defense in depth;
+-- no anon/authenticated policies are defined, and only service_role receives grants.
+alter table public.creator_accounts enable row level security;
+alter table public.creator_fee_ledger enable row level security;
+alter table public.ai_generation_reservations enable row level security;
+
 -- Ledger entries are append-only. Revoke mutation rights from ordinary app roles;
 -- privileged server-side operations should use narrowly scoped database functions.
 revoke update, delete on public.creator_fee_ledger from anon, authenticated;
