@@ -216,6 +216,50 @@ begin
 end;
 $$;
 
+
+-- Idempotent credit primitive for a trusted fee-settlement processor.
+-- The caller must verify the upstream fee event before invoking this function.
+create or replace function public.credit_creator_fee(
+  p_creator_account_id uuid,
+  p_amount_usd numeric,
+  p_source text,
+  p_source_event_id text,
+  p_token_mint text default null,
+  p_character_id uuid default null,
+  p_metadata jsonb default '{}'::jsonb
+) returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  v_id uuid;
+begin
+  if p_amount_usd is null or p_amount_usd <= 0 or p_amount_usd > 1000000 then
+    raise exception 'Creator fee credit amount is invalid';
+  end if;
+  if nullif(trim(p_source), '') is null or nullif(trim(p_source_event_id), '') is null then
+    raise exception 'Verified fee source and event id are required';
+  end if;
+  perform 1 from public.creator_accounts where id = p_creator_account_id;
+  if not found then raise exception 'Creator account not found'; end if;
+
+  insert into public.creator_fee_ledger (
+    creator_account_id, entry_type, amount_usd, source, source_event_id,
+    token_mint, character_id, metadata
+  ) values (
+    p_creator_account_id, 'creator_fee_credit', p_amount_usd, p_source, p_source_event_id,
+    p_token_mint, p_character_id, coalesce(p_metadata, '{}'::jsonb)
+  )
+  on conflict (source, source_event_id) do nothing
+  returning id into v_id;
+
+  return v_id is not null;
+end;
+$;
+revoke all on function public.credit_creator_fee(uuid,numeric,text,text,text,uuid,jsonb) from public, anon, authenticated;
+grant execute on function public.credit_creator_fee(uuid,numeric,text,text,text,uuid,jsonb) to service_role;
+
 -- Only trusted server-side code should execute these accounting functions.
 revoke all on function public.reserve_ai_generation(uuid, text, text, text, numeric, uuid, text) from public, anon, authenticated;
 revoke all on function public.settle_ai_generation(uuid, numeric, jsonb, text) from public, anon, authenticated;
