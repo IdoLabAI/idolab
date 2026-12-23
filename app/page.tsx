@@ -39,6 +39,7 @@ export default function Home() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [loadingCharacters, setLoadingCharacters] = useState(false);
   const selected = characters.find(c => c.id === selectedId) || characters[0];
@@ -75,11 +76,13 @@ export default function Home() {
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       setUserEmail(data.session?.user.email || null);
+      setUserId(data.session?.user.id || null);
       if (data.session?.user) void loadCharacters();
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       setUserEmail(session?.user.email || null);
+      setUserId(session?.user.id || null);
       if (session?.user) {
         window.setTimeout(() => { if (mounted) void loadCharacters(); }, 0);
       } else {
@@ -108,10 +111,10 @@ export default function Home() {
 
   const saveCharacter = async () => {
     if (!name.trim() || !bio.trim()) { setNotice("Add a character name and personality before saving."); return; }
-    if (supabase && !userEmail) { setNotice("Sign in with your email first. Saved characters belong to your account."); return; }
+    if (supabase && (!userEmail || !userId)) { setNotice("Sign in with your email first. Saved characters belong to your account."); return; }
     const values = { name: name.trim(), archetype, bio: bio.trim(), look: look.trim(), style: "custom" };
     if (supabase) {
-      const { data, error } = await supabase.from("characters").insert(values).select("id,name,archetype,bio,look,style").single();
+      const { data, error } = await supabase.from("characters").insert({ ...values, user_id: userId }).select("id,name,archetype,bio,look,style").single();
       if (error) { setNotice(`Character wasn't saved: ${error.message}`); return; }
       const row = data as DbCharacter;
       const item: Character = { id: row.id, name: row.name, archetype: row.archetype, bio: row.bio, look: row.look || "", style: "custom", source: "database" };
