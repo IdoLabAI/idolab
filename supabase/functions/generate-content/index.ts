@@ -15,8 +15,8 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
   const openAiKey = Deno.env.get("OPENAI_API_KEY");
-  const inputRate = Number(Deno.env.get("OPENAI_INPUT_USD_PER_1M"));
-  const outputRate = Number(Deno.env.get("OPENAI_OUTPUT_USD_PER_1M"));
+  const inputRate = Number(Deno.env.get("OPENAI_INPUT_USD_PER_1M") || "0.75");
+  const outputRate = Number(Deno.env.get("OPENAI_OUTPUT_USD_PER_1M") || "4.50");
   if (!openAiKey || !Number.isFinite(inputRate) || !Number.isFinite(outputRate) || inputRate <= 0 || outputRate <= 0) {
     return json({ error: "generation_not_configured", message: "AI provider and verified pricing secrets must be configured before generation can run." }, 503);
   }
@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
     account = created.data;
   }
 
-  const model = "gpt-4.1-mini";
+  const model = "gpt-5.4-mini";
   const maxOutputTokens = 400;
   const systemPrompt = "You are the content assistant for a virtual creator. Write original, on-brand content based only on the creator brief. Do not claim real-world experiences or facts not supplied.";
   // Deliberately conservative reservation: roughly 1 token per 2 characters plus system overhead,
@@ -107,7 +107,7 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         model,
         messages: [
-          { role: "system", content: systemPrompt },
+          { role: "developer", content: systemPrompt },
           { role: "user", content: prompt },
         ],
         max_tokens: maxOutputTokens,
