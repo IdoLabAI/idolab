@@ -43,7 +43,7 @@ export default function Home() {
   const [authBusy, setAuthBusy] = useState(false);
   const [loadingCharacters, setLoadingCharacters] = useState(false);
   const [coinDraftId, setCoinDraftId] = useState<string | null>(null);
-  const [savingCoinDraft, setSavingCoinDraft] = useState(false);\n  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this virtual creator to their audience.");\n  const [generatedContent, setGeneratedContent] = useState("");\n  const [generating, setGenerating] = useState(false);
+  const [savingCoinDraft, setSavingCoinDraft] = useState(false);\n  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this virtual creator to their audience.");\n  const [generatedContent, setGeneratedContent] = useState("");\n  const [generating, setGenerating] = useState(false);\n  const [creatorBalance, setCreatorBalance] = useState<{ available_usd: number; reserved_usd: number; lifetime_funded_usd: number; lifetime_spent_usd: number } | null>(null);\n  const [balanceLoading, setBalanceLoading] = useState(false);
   const selected = characters.find(c => c.id === selectedId) || characters[0];
   const assigned = characters.find(c => c.id === coin.characterId);
   const nav = [
@@ -140,6 +140,15 @@ export default function Home() {
     setName(""); setBio(""); setLook("");
   };
 
+  const loadCreatorBalance = async () => {
+    if (!supabase || !userId) { setCreatorBalance(null); return; }
+    setBalanceLoading(true);
+    const { data, error } = await supabase.functions.invoke("creator-balance", { method: "GET" });
+    setBalanceLoading(false);
+    if (error || data?.error) { setNotice(`Could not load creator balance: ${error?.message || data?.error}`); return; }
+    setCreatorBalance(data);
+  };
+
   const generateContent = async () => {
     if (!supabase || !userId) { setNotice("Sign in before generating content."); return; }
     if (!selected || selected.source !== "database") { setNotice("Save this character to your account before generating content."); return; }
@@ -175,7 +184,7 @@ export default function Home() {
     setCoinDraftId(result.data.id);
     setNotice(`Launch draft saved to your account. No token transaction has been sent.`);
   };
-  const go = (id: string) => { setSection(id); setNotice(""); setMobileOpen(false); };
+  const go = (id: string) => { setSection(id); setNotice(""); setMobileOpen(false); if (id === "economy") void loadCreatorBalance(); };
 
   return <main className="app-shell">
     <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
@@ -239,7 +248,7 @@ export default function Home() {
         </>}
         {section === "economy" && <>
           <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/> CREATOR REVENUE & COSTS</div><h1>Creator-owned <em>economy.</em></h1><p>Each creator funds their own AI generation from cleared coin fees or an explicit top-up.</p></div><div className="heading-chip"><ShieldCheck size={14}/> NO PLATFORM SUBSIDY</div></div>
-          <div className="balance-grid"><div className="panel balance-card"><span>AVAILABLE CREATOR FUNDS</span><strong>—</strong><small>Awaiting verified fee ingestion</small></div><div className="panel balance-card"><span>RESERVED FOR AI</span><strong>—</strong><small>No generation jobs connected</small></div><div className="panel balance-card"><span>AI COSTS TO DATE</span><strong>—</strong><small>Usage metering not connected</small></div></div>
+          <div className="balance-grid"><div className="panel balance-card"><span>AVAILABLE CREATOR FUNDS</span><strong>{balanceLoading ? "…" : creatorBalance ? `${creatorBalance.available_usd.toFixed(4)}` : "—"}</strong><small>{creatorBalance ? "Cleared funds available for AI" : "Awaiting verified fee ingestion"}</small></div><div className="panel balance-card"><span>RESERVED FOR AI</span><strong>{balanceLoading ? "…" : creatorBalance ? `${creatorBalance.reserved_usd.toFixed(4)}` : "—"}</strong><small>Funds reserved for active AI jobs</small></div><div className="panel balance-card"><span>AI COSTS TO DATE</span><strong>{balanceLoading ? "…" : creatorBalance ? `${creatorBalance.lifetime_spent_usd.toFixed(4)}` : "—"}</strong><small>Settled AI usage to date</small></div></div>
           <div className="panel economy-panel"><div className="panel-heading"><div><h2>Creator-funded generation</h2><p>Hard limits protect each creator's own balance.</p></div><span className="draft-tag">DESIGNED</span></div>
             <div className="rule-row"><div className="rule-icon"><Coins size={17}/></div><div><b>Creator fees are the primary funding source</b><p>Only fees actually received and attributed to this creator count as available funds.</p></div></div>
             <div className="rule-row"><div className="rule-icon"><LockKeyhole size={17}/></div><div><b>Reserve before generating</b><p>Each AI request reserves its maximum expected cost before calling the provider. Insufficient funds means no generation.</p></div></div>
