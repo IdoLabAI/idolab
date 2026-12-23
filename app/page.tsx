@@ -253,7 +253,7 @@ export default function Home() {
             <div className="rule-row"><div className="rule-icon"><Coins size={17}/></div><div><b>Creator fees are the primary funding source</b><p>Only fees actually received and attributed to this creator count as available funds.</p></div></div>
             <div className="rule-row"><div className="rule-icon"><LockKeyhole size={17}/></div><div><b>Reserve before generating</b><p>Each AI request reserves its maximum expected cost before calling the provider. Insufficient funds means no generation.</p></div></div>
             <div className="rule-row"><div className="rule-icon"><CircleDollarSign size={17}/></div><div><b>No creator subsidises another</b><p>Creator balances stay isolated. IDOLAB platform revenue is accounted for separately.</p></div></div>
-            <div className="integration-note"><b>Integration status: not live</b><p>The creator-funding rules are specified here, but the fee ledger, verified fee ingestion, AI provider billing and settlement are not implemented yet.</p></div>
+            <div className="integration-note"><b>Integration status: not live</b><p>The private ledger, atomic budget reservation, usage settlement and balance display are implemented. Verified Pump.fun fee ingestion and provider secrets still need configuration before real generation can be funded.</p></div>
           </div>
         </>}
       </div>
