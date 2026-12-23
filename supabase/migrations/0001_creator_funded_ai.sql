@@ -62,6 +62,15 @@ alter table public.creator_accounts enable row level security;
 alter table public.creator_fee_ledger enable row level security;
 alter table public.ai_generation_reservations enable row level security;
 
+-- Explicit backend-only policies. The service_role bypasses RLS by design,
+-- but these policies document the only intended policy target for these tables.
+create policy "Trusted backend manages creator accounts" on public.creator_accounts
+  for all to service_role using (true) with check (true);
+create policy "Trusted backend manages creator fee ledger" on public.creator_fee_ledger
+  for all to service_role using (true) with check (true);
+create policy "Trusted backend manages AI reservations" on public.ai_generation_reservations
+  for all to service_role using (true) with check (true);
+
 -- Ledger entries are append-only. Revoke mutation rights from ordinary app roles;
 -- privileged server-side operations should use narrowly scoped database functions.
 revoke update, delete on public.creator_fee_ledger from anon, authenticated;
