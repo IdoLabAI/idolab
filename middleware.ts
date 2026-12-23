@@ -23,9 +23,10 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  const { data: { claims } } = await supabase.auth.getClaims();
-  if (!claims && !isLogin && !isCallback) return NextResponse.redirect(new URL("/login", request.url));
-  if (claims && isLogin) return NextResponse.redirect(new URL("/", request.url));
+  // getUser() is supported by the pinned Supabase JS version and verifies the session with Auth.
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user && !isLogin && !isCallback) return NextResponse.redirect(new URL("/login", request.url));
+  if (user && isLogin) return NextResponse.redirect(new URL("/", request.url));
   return response;
 }
 
