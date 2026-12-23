@@ -12,7 +12,7 @@
 .generation-panel{margin-top:20px;padding:16px;border:1px solid var(--line);border-radius:12px;background:#191e2b}
 .generation-panel h3{font:600 16px 'Space Grotesk';margin:7px 0}
 .generation-panel>p{font-size:10px;line-height:1.6;color:var(--muted);margin:0 0 12px}
-.generation-panel textarea{width:100%;min-height:88px;resize:vertical;padding:11px;border:1px solid #464b61;border-radius:8px;background:#22283a;color:var(--text);font:11px inherit;outline:none;margin-bottom:10px}
+.generation-panel textarea{width:100%;min-height:88px;resize:vertical;padding:11px;border:1px solid #464b61;border-radius:8px;background:#22283a;color:var(--text);font:inherit;font-size:11px;outline:none;margin-bottom:10px}
 .generation-panel textarea:focus{border-color:var(--pink)}
 .generation-panel>small{display:block;margin-top:9px;color:#c5a8c5;font-size:9px}
 .generation-panel .primary-button:disabled{opacity:.55;cursor:not-allowed}
