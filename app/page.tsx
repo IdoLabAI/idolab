@@ -43,7 +43,7 @@ export default function Home() {
   const [authBusy, setAuthBusy] = useState(false);
   const [loadingCharacters, setLoadingCharacters] = useState(false);
   const [coinDraftId, setCoinDraftId] = useState<string | null>(null);
-  const [savingCoinDraft, setSavingCoinDraft] = useState(false);
+  const [savingCoinDraft, setSavingCoinDraft] = useState(false);\n  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this virtual creator to their audience.");\n  const [generatedContent, setGeneratedContent] = useState("");\n  const [generating, setGenerating] = useState(false);
   const selected = characters.find(c => c.id === selectedId) || characters[0];
   const assigned = characters.find(c => c.id === coin.characterId);
   const nav = [
@@ -140,6 +140,22 @@ export default function Home() {
     setName(""); setBio(""); setLook("");
   };
 
+  const generateContent = async () => {
+    if (!supabase || !userId) { setNotice("Sign in before generating content."); return; }
+    if (!selected || selected.source !== "database") { setNotice("Save this character to your account before generating content."); return; }
+    if (!generationPrompt.trim()) { setNotice("Enter a content brief first."); return; }
+    setGenerating(true); setGeneratedContent(""); setNotice("");
+    const { data, error } = await supabase.functions.invoke("generate-content", {
+      body: { prompt: generationPrompt.trim(), character_id: selected.id, job_type: "text" },
+      headers: { "Idempotency-Key": crypto.randomUUID() },
+    });
+    setGenerating(false);
+    if (error) { setNotice(`Generation unavailable: ${error.message}. Check creator funding and AI provider configuration.`); return; }
+    if (data?.error) { setNotice(data.message || data.error); return; }
+    setGeneratedContent(data.output || "");
+    setNotice(`Content generated. Creator account charged $ ${Number(data.charged_usd || 0).toFixed(6)}.`);
+  };
+
   const saveCoinDraft = async () => {
     if (!coin.name.trim() || !coin.ticker.trim()) { setNotice("Add a token name and ticker first."); return; }
     if (!supabase || !userId) { setNotice("Sign in before saving a launch draft. Drafts are stored privately in your account."); return; }
@@ -190,6 +206,17 @@ export default function Home() {
               <div className="character-stage"><div className="stage-topline"><span><Radio size={12}/> CHARACTER PREVIEW</span><span>2D AVATAR CONCEPT</span></div><Avatar style={selected?.style || "custom"} name={selected?.name || "IDOL"}/><div className="stage-bottom"><div><span>PERSONA TYPE</span><b>{selected?.archetype}</b></div><div className="stage-controls"><span><Mic2 size={14}/></span><span><Headphones size={14}/></span><span><Heart size={14}/></span></div></div></div>
               <div className="profile-copy"><label>PERSONALITY</label><p>{selected?.bio}</p><label>VISUAL DESIGN</label><p>{selected?.look || "Custom avatar concept. Add a visual direction to define the look."}</p></div>
               <div className="detail-actions"><button className="secondary-button" onClick={() => {setCoin(p=>({...p,characterId:selected?.id || null}));go("launch");}}>Assign to a coin <ArrowUpRight size={15}/></button><button className="quiet-button" onClick={() => setNotice("AI artwork, voice and motion generation unlock after creator-fee funding and provider billing are connected.")}><WandSparkles size={15}/> Generate assets <LockKeyhole size={13}/></button></div>
+              <div className="generation-panel">
+                <div className="eyebrow">CREATOR-FUNDED CONTENT</div>
+                <h3>Generate a post</h3>
+                <p>Text generation reserves this creator's own cleared balance before calling the AI provider.</p>
+                <textarea value={generationPrompt} onChange={e=>setGenerationPrompt(e.target.value)} placeholder="Describe the post you want..."/>
+                <button className="primary-button" onClick={generateContent} disabled={generating || selected?.source !== "database" || !userEmail}>
+                  {generating ? "Generating…" : "Generate content"} <WandSparkles size={15}/>
+                </button>
+                {generatedContent && <div className="generated-output"><label>GENERATED CONTENT</label><p>{generatedContent}</p><button className="quiet-button" onClick={() => { void navigator.clipboard.writeText(generatedContent); setNotice("Generated content copied."); }}>Copy content</button></div>}
+                {selected?.source !== "database" && <small>Save a character to your account to enable generation.</small>}
+              </div>
             </div>
           </div>
           <div className="panel create-panel"><div className="panel-heading"><div><div className="eyebrow">CASTING CALL</div><h2>Create a new VTuber persona</h2><p>Define the on-screen identity, content niche and signature look.</p></div><div className="create-icon"><Plus size={18}/></div></div>
