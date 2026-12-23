@@ -190,6 +190,8 @@ export default function Home() {
     setLaunching(true); setNotice(""); setLaunchResult(null);
     const mintKeypair = Keypair.generate();
     const mint = mintKeypair.publicKey.toBase58();
+    let draftId: string | null = null;
+    let submittedSignature: string | null = null;
     const extension = tokenImage.type === "image/png" ? "png" : tokenImage.type === "image/webp" ? "webp" : "jpg";
     const imagePath = `${userId}/${mint}.${extension}`;
     try {
@@ -228,7 +230,7 @@ export default function Home() {
         ? await supabase.from("coin_drafts").update(draftPayload).eq("id", coinDraftId).eq("user_id", userId).select("id").single()
         : await supabase.from("coin_drafts").insert(draftPayload).select("id").single();
       if (draftResult.error) throw new Error(`Could not save launch record: ${draftResult.error.message}`);
-      const draftId = draftResult.data.id;
+      draftId = draftResult.data.id;
       setCoinDraftId(draftId);
 
       const txResponse = await fetch("https://pumpportal.fun/api/trade-local", {
@@ -259,8 +261,21 @@ export default function Home() {
         maxRetries: 3,
         preflightCommitment: "confirmed",
       });
+      submittedSignature = signature;
+      setLaunchResult({ mint, signature });
+      await supabase.from("coin_drafts").update({
+        status: "submitted",
+        token_mint: mint,
+        tx_signature: signature,
+        metadata_uri: metadataUri,
+        updated_at: new Date().toISOString(),
+      }).eq("id", draftId).eq("user_id", userId);
+
       const confirmation = await connection.confirmTransaction(signature, "confirmed");
-      if (confirmation.value.err) throw new Error("The Solana network rejected the launch transaction. Check your wallet balance and retry.");
+      if (confirmation.value.err) {
+        setNotice(`Transaction submitted but not confirmed. Check the signature before retrying: ${signature}`);
+        return;
+      }
 
       const saved = await supabase.from("coin_drafts").update({
         status: "launched",
@@ -270,14 +285,18 @@ export default function Home() {
         launched_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }).eq("id", draftId).eq("user_id", userId);
-      setLaunchResult({ mint, signature });
       if (saved.error) {
-        setNotice(`Token launched, but the receipt could not be saved: ${saved.error.message}`);
+        setNotice(`Token confirmed, but the launch receipt could not be saved: ${saved.error.message}`);
       } else {
         setNotice("Token launch confirmed on Solana. Your connected wallet paid the transaction.");
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Token launch failed. No success was recorded.");
+      if (draftId && !submittedSignature) {
+        await supabase.from("coin_drafts").update({ status: "draft", updated_at: new Date().toISOString() }).eq("id", draftId).eq("user_id", userId);
+      }
+      setNotice(submittedSignature
+        ? `Transaction submitted; confirmation is still pending. Check Solscan: ${submittedSignature}`
+        : error instanceof Error ? error.message : "Token launch failed. No success was recorded.");
     } finally {
       setLaunching(false);
     }
@@ -353,7 +372,7 @@ export default function Home() {
           <div className="workflow-strip"><div><Clapperboard size={17}/><span><b>Character</b><small>Define the persona</small></span></div><ChevronRight size={15}/><div><Video size={17}/><span><b>Content</b><small>Generate creator assets</small></span></div><ChevronRight size={15}/><div><Coins size={17}/><span><b>Coin</b><small>Launch on Solana</small></span></div></div>
         </>}
         {section === "launch" && <>
-          <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/> SOLANA TOKEN WORKFLOW</div><h1>Give your talent a <em>token.</em></h1><p>Connect a virtual creator identity to a coin and prepare its launch details.</p></div><div className="heading-chip"><Coins size={14}/> PUMP.FUN TARGET</div></div>
+          <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/> SOLANA TOKEN WORKFLOW</div><h1>Give your talent a <em>token.</em></h1><p>Prepare the token, connect your wallet and launch on Pump.fun.</p></div><div className="heading-chip"><Coins size={14}/> PUMP.FUN TARGET</div></div>
           <div className="launch-layout"><div className="panel launch-form"><div className="panel-heading"><div><h2>Token identity</h2><p>Prepare the coin's public-facing details.</p></div><span className="step-label">SETUP 01 / 02</span></div>
             <div className="field"><label>TOKEN NAME</label><input value={coin.name} onChange={e=>setCoin(p=>({...p,name:e.target.value}))} placeholder="e.g. MIRA"/></div>
             <div className="field"><label>TICKER</label><input maxLength={10} value={coin.ticker} onChange={e=>setCoin(p=>({...p,ticker:e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"")}))} placeholder="e.g. MIRA"/></div>
@@ -366,7 +385,7 @@ export default function Home() {
             <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || !userEmail || !publicKey || !tokenImage}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
             {launchResult && <div className="launch-result"><b>Launch confirmed</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a></div>}</div>
             <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">CREATOR COIN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>VIRTUAL CREATOR</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
-            <div className="panel checklist"><h3>Launch readiness</h3><div><Check size={15}/> Character selected</div><div><Check size={15}/> Token identity prepared</div><div className="pending-check"><LockKeyhole size={15}/> Wallet authorization</div><div className="pending-check"><LockKeyhole size={15}/> Pump.fun execution</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div></div></div>
+            <div className="panel checklist"><h3>Launch readiness</h3><div><Check size={15}/> Character selected</div><div><Check size={15}/> Token identity prepared</div><div className={publicKey ? "" : "pending-check"}>{publicKey ? <Check size={15}/> : <LockKeyhole size={15}/>} {publicKey ? "Wallet connected" : "Connect wallet"}</div><div><Check size={15}/> PumpPortal local launch flow ready</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div></div></div>
         </>}
         {section === "economy" && <>
           <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/> CREATOR REVENUE & COSTS</div><h1>Creator-owned <em>economy.</em></h1><p>Each creator funds their own AI generation from cleared coin fees or an explicit top-up.</p></div><div className="heading-chip"><ShieldCheck size={14}/> NO PLATFORM SUBSIDY</div></div>
