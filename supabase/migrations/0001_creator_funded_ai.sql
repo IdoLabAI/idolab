@@ -217,3 +217,12 @@ revoke all on function public.release_ai_generation(uuid, text) from public, ano
 grant execute on function public.reserve_ai_generation(uuid, text, text, text, numeric, uuid, text) to service_role;
 grant execute on function public.settle_ai_generation(uuid, numeric, jsonb, text) to service_role;
 grant execute on function public.release_ai_generation(uuid, text) to service_role;
+
+-- Keep all accounting tables server-only until authenticated ownership/RLS policies
+-- are implemented and tested. Browser clients must never write fee balances.
+revoke all on table public.creator_accounts from anon, authenticated;
+revoke all on table public.creator_fee_ledger from anon, authenticated;
+revoke all on table public.ai_generation_reservations from anon, authenticated;
+grant all on table public.creator_accounts to service_role;
+grant all on table public.creator_fee_ledger to service_role;
+grant all on table public.ai_generation_reservations to service_role;
