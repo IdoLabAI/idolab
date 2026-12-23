@@ -10,6 +10,12 @@ create table if not exists public.coin_drafts (
   updated_at timestamptz not null default now()
 );
 
+alter table public.coin_drafts
+  add column if not exists token_mint text,
+  add column if not exists tx_signature text,
+  add column if not exists metadata_uri text,
+  add column if not exists launched_at timestamptz;
+
 create index if not exists coin_drafts_user_created_at_idx
   on public.coin_drafts (user_id, created_at desc);
 
