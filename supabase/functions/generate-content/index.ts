@@ -58,10 +58,17 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  let characterContext = "No saved character profile was attached.";
   if (characterId) {
     const { data: character, error } = await admin.from("characters")
-      .select("id").eq("id", characterId).eq("user_id", userId).maybeSingle();
+      .select("id,name,archetype,bio,look").eq("id", characterId).eq("user_id", userId).maybeSingle();
     if (error || !character) return json({ error: "character_not_found_or_not_owned" }, 403);
+    characterContext = [
+      `Name: ${character.name}`,
+      `Format: ${character.archetype}`,
+      `Personality and bio: ${character.bio}`,
+      `Visual direction: ${character.look || "Not specified"}`,
+    ].join("\\n");
   }
 
   let { data: account, error: accountError } = await admin.from("creator_accounts")
@@ -76,7 +83,7 @@ Deno.serve(async (req: Request) => {
 
   const model = "gpt-5.4-mini";
   const maxOutputTokens = 400;
-  const systemPrompt = "You are the content assistant for a virtual creator. Write original, on-brand content based only on the creator brief. Do not claim real-world experiences or facts not supplied.";
+  const systemPrompt = `You are the content assistant for a virtual creator. Write original, on-brand content based only on the creator brief and character profile below. Do not claim real-world experiences or facts not supplied.\\n\\nCHARACTER PROFILE\\n${characterContext}`;
   // Deliberately conservative reservation: roughly 1 token per 2 characters plus system overhead,
   // full output allowance, then a 2x safety margin. Price rates are server-side secrets.
   const estimatedInputTokens = new TextEncoder().encode(prompt).length + new TextEncoder().encode(systemPrompt).length + 1000;
