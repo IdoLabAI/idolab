@@ -234,7 +234,7 @@ export default function Home() {
         body: JSON.stringify({
           publicKey: publicKey.toBase58(),
           action: "create",
-          tokenMetadata: { name: metadata.name, symbol: metadata.symbol, uri: metadataUri },
+          tokenMetadata: { name: coin.name.trim(), symbol: coin.ticker.trim().toUpperCase(), uri: metadataUri },
           mint,
           denominatedInSol: "true",
           amount: buyAmount,
