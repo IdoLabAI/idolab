@@ -79,7 +79,7 @@ Deno.serve(async (req: Request) => {
   const systemPrompt = "You are the content assistant for a virtual creator. Write original, on-brand content based only on the creator brief. Do not claim real-world experiences or facts not supplied.";
   // Deliberately conservative reservation: roughly 1 token per 2 characters plus system overhead,
   // full output allowance, then a 2x safety margin. Price rates are server-side secrets.
-  const estimatedInputTokens = Math.ceil((prompt.length + systemPrompt.length + 300) / 2);
+  const estimatedInputTokens = prompt.length + systemPrompt.length + 1000;
   const estimatedCost = Math.max(0.0005, ((estimatedInputTokens * inputRate + maxOutputTokens * outputRate) / 1_000_000) * 2);
   const reservationKey = req.headers.get("idempotency-key") || crypto.randomUUID();
 
