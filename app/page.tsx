@@ -42,6 +42,8 @@ export default function Home() {
   const [userId, setUserId] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [loadingCharacters, setLoadingCharacters] = useState(false);
+  const [coinDraftId, setCoinDraftId] = useState<string | null>(null);
+  const [savingCoinDraft, setSavingCoinDraft] = useState(false);
   const selected = characters.find(c => c.id === selectedId) || characters[0];
   const assigned = characters.find(c => c.id === coin.characterId);
   const nav = [
@@ -67,6 +69,11 @@ export default function Home() {
         setCoin(prev => ({ ...prev, characterId: saved[0].id }));
       }
     }
+    const { data: latestDraft } = await supabase.from("coin_drafts").select("id,name,ticker,description,character_id").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    if (latestDraft) {
+      setCoinDraftId(latestDraft.id);
+      setCoin({ name: latestDraft.name, ticker: latestDraft.ticker, description: latestDraft.description, characterId: latestDraft.character_id });
+    }
     setLoadingCharacters(false);
   };
 
@@ -89,6 +96,7 @@ export default function Home() {
         setCharacters(starterCharacters);
         setSelectedId("demo-mira");
         setCoin(prev => ({ ...prev, characterId: "demo-mira" }));
+        setCoinDraftId(null);
       }
     });
     return () => { mounted = false; listener.subscription.unsubscribe(); };
@@ -132,9 +140,24 @@ export default function Home() {
     setName(""); setBio(""); setLook("");
   };
 
-  const saveCoinDraft = () => {
-    if (!coin.name.trim() || !coin.ticker.trim() || !coin.characterId) { setNotice("Add a token name, ticker and assigned character first."); return; }
-    setNotice(`Launch draft prepared for ${coin.name} ($${coin.ticker.toUpperCase()}). No transaction was sent.`);
+  const saveCoinDraft = async () => {
+    if (!coin.name.trim() || !coin.ticker.trim()) { setNotice("Add a token name and ticker first."); return; }
+    if (!supabase || !userId) { setNotice("Sign in before saving a launch draft. Drafts are stored privately in your account."); return; }
+    setSavingCoinDraft(true);
+    const payload = {
+      user_id: userId,
+      character_id: assigned?.source === "database" ? assigned.id : null,
+      name: coin.name.trim(),
+      ticker: coin.ticker.trim().toUpperCase(),
+      description: coin.description.trim(),
+    };
+    const result = coinDraftId
+      ? await supabase.from("coin_drafts").update({ ...payload, updated_at: new Date().toISOString() }).eq("id", coinDraftId).select("id").single()
+      : await supabase.from("coin_drafts").insert(payload).select("id").single();
+    setSavingCoinDraft(false);
+    if (result.error) { setNotice(`Could not save launch draft: ${result.error.message}`); return; }
+    setCoinDraftId(result.data.id);
+    setNotice(`Launch draft saved to your account. No token transaction has been sent.`);
   };
   const go = (id: string) => { setSection(id); setNotice(""); setMobileOpen(false); };
 
@@ -183,7 +206,7 @@ export default function Home() {
             <div className="field"><label>DESCRIPTION</label><textarea value={coin.description} onChange={e=>setCoin(p=>({...p,description:e.target.value}))} placeholder="Describe the coin, creator and character's world..."/></div>
             <div className="field"><label>ASSIGNED VTUBER</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value || null}))}><option value="">Choose a character</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select></div>
             <div className="launch-warning"><LockKeyhole size={17}/><div><b>Launch execution is not connected yet</b><p>This prepares a draft only. Wallet signing, metadata upload, Pump.fun submission and fee routing still need integration and testing.</p></div></div>
-            <button className="primary-button full-button" onClick={saveCoinDraft}>Save launch draft <ArrowUpRight size={15}/></button></div>
+            <button className="primary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft}>{savingCoinDraft ? "Saving…" : "Save launch draft"} <ArrowUpRight size={15}/></button></div>
             <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">CREATOR COIN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>VIRTUAL CREATOR</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
             <div className="panel checklist"><h3>Launch readiness</h3><div><Check size={15}/> Character selected</div><div><Check size={15}/> Token identity prepared</div><div className="pending-check"><LockKeyhole size={15}/> Wallet authorization</div><div className="pending-check"><LockKeyhole size={15}/> Pump.fun execution</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div></div></div>
         </>}
@@ -194,7 +217,7 @@ export default function Home() {
             <div className="rule-row"><div className="rule-icon"><Coins size={17}/></div><div><b>Creator fees are the primary funding source</b><p>Only fees actually received and attributed to this creator count as available funds.</p></div></div>
             <div className="rule-row"><div className="rule-icon"><LockKeyhole size={17}/></div><div><b>Reserve before generating</b><p>Each AI request reserves its maximum expected cost before calling the provider. Insufficient funds means no generation.</p></div></div>
             <div className="rule-row"><div className="rule-icon"><CircleDollarSign size={17}/></div><div><b>No creator subsidises another</b><p>Creator balances stay isolated. IDOLAB platform revenue is accounted for separately.</p></div></div>
-            <div className="integration-note"><b>Integration status: not live</b><p>The accounting schema is in the repository. Fee ingestion, live balances, AI provider billing and settlement still need credentials and end-to-end testing.</p></div>
+            <div className="integration-note"><b>Integration status: not live</b><p>The creator-funding rules are specified here, but the fee ledger, verified fee ingestion, AI provider billing and settlement are not implemented yet.</p></div>
           </div>
         </>}
       </div>
