@@ -199,23 +199,18 @@ export default function Home() {
         contentType: tokenImage.type, upsert: false,
       });
       if (imageUpload.error) throw new Error(`Image upload failed: ${imageUpload.error.message}`);
-      const imageUrl = supabase.storage.from("token-assets").getPublicUrl(imagePath).data.publicUrl;
-      const metadata = {
-        name: coin.name.trim(),
-        symbol: coin.ticker.trim().toUpperCase(),
-        description: coin.description.trim(),
-        image: imageUrl,
-        createdOn: "https://pump.fun",
-        showName: true,
-      };
-      const metadataPath = `${userId}/${mint}.json`;
-      const metadataUpload = await supabase.storage.from("token-assets").upload(
-        metadataPath,
-        new Blob([JSON.stringify(metadata)], { type: "application/json" }),
-        { contentType: "application/json", upsert: false },
-      );
-      if (metadataUpload.error) throw new Error(`Metadata upload failed: ${metadataUpload.error.message}`);
-      const metadataUri = supabase.storage.from("token-assets").getPublicUrl(metadataPath).data.publicUrl;
+      const pinned = await supabase.functions.invoke("pin-token-metadata", {
+        body: {
+          image_path: imagePath,
+          name: coin.name.trim(),
+          symbol: coin.ticker.trim().toUpperCase(),
+          description: coin.description.trim(),
+        },
+      });
+      if (pinned.error || pinned.data?.error || !pinned.data?.metadata_uri) {
+        throw new Error(pinned.data?.message || pinned.data?.error || pinned.error?.message || "Could not pin token metadata to IPFS. Configure PINATA_JWT.");
+      }
+      const metadataUri = pinned.data.metadata_uri;
 
       const draftPayload = {
         user_id: userId,
@@ -380,7 +375,7 @@ export default function Home() {
             <div className="field"><label>ASSIGNED VTUBER</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value || null}))}><option value="">Choose a character</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select></div>
             <div className="field"><label>TOKEN IMAGE</label><label className="upload-field"><Upload size={16}/><span>{tokenImage ? tokenImage.name : "Choose PNG, JPG or WebP image (max 5 MB)"}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTokenImage(e.target.files?.[0] || null)}/></label></div>
             <div className="field"><label>INITIAL BUY (SOL)</label><input type="number" min="0.0001" max="10" step="0.001" value={initialBuySol} onChange={e=>setInitialBuySol(e.target.value)}/><small>Paid directly by the connected wallet. Review the amount in Phantom before signing.</small></div>
-            <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>IDOLAB uploads the image and metadata, requests a PumpPortal local transaction, then your connected wallet signs and pays. Pump.fun, network and any applicable trading fees are separate.</p></div></div>
+            <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>IDOLAB pins the image and metadata to IPFS, requests a PumpPortal local transaction, then your connected wallet signs and pays. Pump.fun, network and any applicable trading fees are separate.</p></div></div>
             <button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft}>{savingCoinDraft ? "Saving…" : "Save launch draft"} <ArrowUpRight size={15}/></button>
             <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || !userEmail || !publicKey || !tokenImage}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
             {launchResult && <div className="launch-result"><b>Launch confirmed</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a></div>}</div>
