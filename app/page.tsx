@@ -40,10 +40,8 @@ export default function Home() {
   const [coin, setCoin] = useState<CoinDraft>({ name: "", ticker: "", description: "", characterId: "demo-mira" });
   const [notice, setNotice] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [email, setEmail] = useState("");
-  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userWallet, setUserWallet] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
-  const [authBusy, setAuthBusy] = useState(false);
   const [loadingCharacters, setLoadingCharacters] = useState(false);
   const [coinDraftId, setCoinDraftId] = useState<string | null>(null);
   const [savingCoinDraft, setSavingCoinDraft] = useState(false);
@@ -96,13 +94,13 @@ export default function Home() {
     let mounted = true;
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
-      setUserEmail(data.session?.user.email || null);
+      setUserWallet(data.session?.user ? "Wallet authenticated" : null);
       setUserId(data.session?.user.id || null);
       if (data.session?.user) void loadCharacters();
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
-      setUserEmail(session?.user.email || null);
+      setUserWallet(session?.user ? "Wallet authenticated" : null);
       setUserId(session?.user.id || null);
       if (session?.user) {
         window.setTimeout(() => { if (mounted) void loadCharacters(); }, 0);
@@ -116,15 +114,6 @@ export default function Home() {
     return () => { mounted = false; listener.subscription.unsubscribe(); };
   }, []);
 
-  const signIn = async () => {
-    if (!supabase) { setNotice("Database isn't configured yet. Add the Supabase URL and anon key to the hosting environment first."); return; }
-    if (!email.trim()) { setNotice("Enter your email address to receive a secure sign-in link."); return; }
-    setAuthBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
-    setAuthBusy(false);
-    setNotice(error ? `Sign-in failed: ${error.message}` : "Check your email for the secure IDOLAB sign-in link. Your saved characters will load after sign-in.");
-  };
-
   const signOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -133,7 +122,7 @@ export default function Home() {
 
   const saveCharacter = async () => {
     if (!name.trim() || !bio.trim()) { setNotice("Add a character name and personality before saving."); return; }
-    if (supabase && (!userEmail || !userId)) { setNotice("Sign in with your email first. Saved characters belong to your account."); return; }
+    if (supabase && (!userWallet || !userId)) { setNotice("Connect and sign in with your Solana wallet before saving characters."); return; }
     const values = { name: name.trim(), archetype, bio: bio.trim(), look: look.trim(), style: "custom" };
     if (supabase) {
       const { data, error } = await supabase.from("characters").insert({ ...values, user_id: userId }).select("id,name,archetype,bio,look,style").single();
@@ -324,14 +313,14 @@ export default function Home() {
       <div className="workspace-label">CREATOR SPACE</div>
       <nav className="side-nav">{nav.map(item => <button key={item.id} className={section === item.id ? "side-link active" : "side-link"} onClick={() => go(item.id)}><item.icon size={17}/>{item.label}{section === item.id && <span className="active-dot"/>}</button>)}</nav>
       <div className="sidebar-feature"><div className="feature-icon"><WandSparkles size={16}/></div><b>Your character. Your coin.</b><p>Build a virtual creator identity and connect it to a Solana launch.</p><span className="feature-tag"><Radio size={11}/> CREATOR-FIRST</span></div>
-      <div className="sidebar-bottom"><div className="funding-card"><div className="funding-icon"><LockKeyhole size={16}/></div><b>Creator-funded AI</b><p>Generation only runs against that creator’s cleared fee balance.</p><span className="status-pill"><span/> Billing integration pending</span></div><div className="profile-row"><div className="profile-avatar">I</div><div><b>{userEmail || "IDOLAB workspace"}</b><small>{userEmail ? "Signed-in creator" : "Sign in to save your cast"}</small></div></div></div>
+      <div className="sidebar-bottom"><div className="funding-card"><div className="funding-icon"><LockKeyhole size={16}/></div><b>Creator-funded AI</b><p>Generation only runs against that creator’s cleared fee balance.</p><span className="status-pill"><span/> Billing integration pending</span></div><div className="profile-row"><div className="profile-avatar">I</div><div><b>{publicKey?.toBase58() || userWallet || "IDOLAB workspace"}</b><small>{userId ? "Wallet-authenticated creator" : "Connect wallet to save your cast"}</small></div></div></div>
     </aside>
 
     <section className="main-panel">
       <header className="topbar"><button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X/> : <Menu/>}</button><div className="breadcrumb">Creator space <ChevronRight size={14}/><b>{nav.find(n => n.id === section)?.label}</b></div><div className="top-actions">
         <span className="network-tag"><span/> SOLANA</span>
-        {userEmail ? <><span className="signed-in"><Cloud size={13}/> Saved to account</span><WalletMultiButton className="wallet-button" /><button className="wallet-button" onClick={signOut}><LogOut size={14}/> Sign out</button></> :
-          <>{supabase ? <><input className="auth-email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Your email"/><button className="wallet-button" onClick={signIn} disabled={authBusy}>{authBusy ? "Sending…" : "Sign in"}</button></> : <span className="signed-in"><CloudOff size={13}/> Database setup needed</span>}<WalletMultiButton className="wallet-button" /></>}
+        {userId ? <><span className="signed-in"><Cloud size={13}/> Wallet session</span><WalletMultiButton className="wallet-button" /><button className="wallet-button" onClick={signOut}><LogOut size={14}/> Sign out</button></> :
+          <><WalletMultiButton className="wallet-button" />{publicKey && supabase && <button className="wallet-button" onClick={() => { window.location.href = "/login"; }}>Sign in</button>}{!supabase && <span className="signed-in"><CloudOff size={13}/> Database setup needed</span>}</>}
       </div></header>
 
       <div className="content">
@@ -352,7 +341,7 @@ export default function Home() {
                 <h3>Generate a post</h3>
                 <p>Text generation reserves this creator's own cleared balance before calling the AI provider.</p>
                 <textarea value={generationPrompt} onChange={e=>setGenerationPrompt(e.target.value)} placeholder="Describe the post you want..."/>
-                <button className="primary-button" onClick={generateContent} disabled={generating || selected?.source !== "database" || !userEmail}>
+                <button className="primary-button" onClick={generateContent} disabled={generating || selected?.source !== "database" || !userId}>
                   {generating ? "Generating…" : "Generate content"} <WandSparkles size={15}/>
                 </button>
                 {generatedContent && <div className="generated-output"><label>GENERATED CONTENT</label><p>{generatedContent}</p><button className="quiet-button" onClick={() => { void navigator.clipboard.writeText(generatedContent); setNotice("Generated content copied."); }}>Copy content</button></div>}
@@ -377,7 +366,7 @@ export default function Home() {
             <div className="field"><label>INITIAL BUY (SOL)</label><input type="number" min="0.0001" max="10" step="0.001" value={initialBuySol} onChange={e=>setInitialBuySol(e.target.value)}/><small>Paid directly by the connected wallet. Review the amount in Phantom before signing.</small></div>
             <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>IDOLAB pins the image and metadata to IPFS, requests a PumpPortal local transaction, then your connected wallet signs and pays. Pump.fun, network and any applicable trading fees are separate.</p></div></div>
             <button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft}>{savingCoinDraft ? "Saving…" : "Save launch draft"} <ArrowUpRight size={15}/></button>
-            <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || !userEmail || !publicKey || !tokenImage}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
+            <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || !userId || !publicKey || !tokenImage}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
             {launchResult && <div className="launch-result"><b>Launch confirmed</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a></div>}</div>
             <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">CREATOR COIN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>VIRTUAL CREATOR</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
             <div className="panel checklist"><h3>Launch readiness</h3><div><Check size={15}/> Character selected</div><div><Check size={15}/> Token identity prepared</div><div className={publicKey ? "" : "pending-check"}>{publicKey ? <Check size={15}/> : <LockKeyhole size={15}/>} {publicKey ? "Wallet connected" : "Connect wallet"}</div><div><Check size={15}/> PumpPortal local launch flow ready</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div></div></div>
