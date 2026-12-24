@@ -69,11 +69,12 @@ export default function Home() {
   const loadCharacters = async () => {
     if (!supabase) return;
     setLoadingCharacters(true);
+    let saved: Character[] = [];
     const { data, error } = await supabase.from("characters").select("id,name,archetype,bio,look,style").order("created_at", { ascending: false });
     if (error) {
       setNotice(`Could not load saved characters: ${error.message}`);
     } else {
-      const saved: Character[] = (data as DbCharacter[]).map(row => ({
+      saved = (data as DbCharacter[]).map(row => ({
         id: row.id, name: row.name, archetype: row.archetype, bio: row.bio,
         look: row.look || "", style: row.style === "mira" || row.style === "kairo" ? row.style : "custom", source: "database"
       }));
