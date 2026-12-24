@@ -30,3 +30,39 @@
 .wallet-adapter-button.wallet-button:hover{background:#45385c}
 .wallet-adapter-modal-wrapper{background:#202536}
 @media(max-width:650px){.wallet-adapter-button.wallet-button{height:31px;min-height:31px;padding:0 8px;font-size:8px}}
+
+
+/* IDOLAB interface refinement — intentionally leaves all avatar artwork rules untouched. */
+:root{--bg:#101116;--panel:#191b22;--line:#ffffff12;--text:#f3f1ef;--muted:#96949d;--pink:#f07869;--cyan:#d5a69b;--gold:#e4b98b}
+.app-shell{background:radial-gradient(ellipse at 70% -20%,#49292335,transparent 42%),#101116}
+.sidebar{background:#131419;border-right:1px solid #ffffff12}
+.brand{letter-spacing:.13em;font-weight:800}.brand-mark{background:#f078691a;color:#f07869;border:1px solid #f0786940}
+.brand-accent{color:#f07869}.brand-live{background:#f0786917;color:#f3a092;border:1px solid #f0786935}
+.workspace-label,.eyebrow,.field label{letter-spacing:.17em}
+.side-link{border-radius:8px;color:#aaa7b0}.side-link.active{background:#f0786914;color:#fff;border:1px solid #f0786928}.side-link.active svg,.active-dot{color:#f07869;background:#f07869}
+.sidebar-feature,.funding-card{background:linear-gradient(145deg,#211b1b,#191a20);border:1px solid #ffffff12;border-radius:12px}
+.feature-icon,.funding-icon,.create-icon,.rule-icon{background:#f0786917;color:#f07869}
+.panel{background:linear-gradient(145deg,#1d1e25,#18191f);border:1px solid #ffffff12;border-radius:13px;box-shadow:0 16px 44px #0003}
+.topbar{background:#111217e8;border-color:#ffffff12}
+.content{max-width:1320px}
+.page-heading h1{font-size:clamp(31px,3.2vw,43px);letter-spacing:-.065em}
+.page-heading h1 em{color:#f07869}
+.heading-chip,.draft-tag,.step-label{background:#f0786910;border-color:#f0786933;color:#e8aaa0}
+.character-row{background:#15161c;border:1px solid #ffffff0a}.character-row:hover,.character-row.chosen{background:#262025;border-color:#f0786960}
+.character-stage{background:radial-gradient(ellipse at 50% 45%,#57342f 0,#28232a 43%,#171920 82%);border:1px solid #f078692b}
+.stage-topline span:first-child{color:#f1a092}
+.profile-copy label{color:#e2a095}
+.field input,.field select,.field textarea,.generation-panel textarea{background:#14151a;border-color:#ffffff20;border-radius:8px}
+.field input:focus,.field select:focus,.field textarea:focus,.generation-panel textarea:focus{border-color:#f07869;box-shadow:0 0 0 3px #f0786917}
+.primary-button{background:linear-gradient(110deg,#f28b78,#df695e);border:1px solid #ffab98;color:#211414;box-shadow:0 7px 22px #f0786920}
+.primary-button:hover{filter:brightness(1.07)}
+.secondary-button,.wallet-adapter-button.wallet-button{background:#242127;border-color:#ffffff25;color:#f2e9e6}
+.secondary-button:hover,.wallet-adapter-button.wallet-button:hover{border-color:#f0786970;box-shadow:0 0 18px #f0786915}
+.notice{background:#24201f;border-color:#805047;color:#f3d7d0}
+.workflow-strip{background:#191a20;border-color:#ffffff12}
+.workflow-strip>div{color:#f07869}
+.launch-warning,.integration-note{background:#28201f;border-color:#805047;color:#f0b6aa}
+.launch-warning p,.integration-note p{color:#d0bbb7}
+.coin-avatar{background:linear-gradient(145deg,#55332f,#25232c);border:1px solid #f0786935}
+.balance-card strong{letter-spacing:-.06em}
+@media(max-width:650px){.page-heading h1{font-size:30px}}
