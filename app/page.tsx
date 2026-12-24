@@ -58,7 +58,8 @@ export default function Home() {
   const { publicKey, signTransaction } = wallet;
   const { connection } = useConnection();
   const selected = characters.find(c => c.id === selectedId) || characters[0];
-  const assigned = characters.find(c => c.id === coin.characterId);
+  const ownedCharacters = characters.filter(c => c.source === "database");
+  const assigned = ownedCharacters.find(c => c.id === coin.characterId);
   const nav = [
     { id: "studio", label: "Creator studio", icon: UserRound },
     { id: "launch", label: "Token launch", icon: Coins },
@@ -77,15 +78,13 @@ export default function Home() {
         look: row.look || "", style: row.style === "mira" || row.style === "kairo" ? row.style : "custom", source: "database"
       }));
       setCharacters([...starterCharacters, ...saved]);
-      if (saved.length) {
-        setSelectedId(saved[0].id);
-        setCoin(prev => ({ ...prev, characterId: saved[0].id }));
-      }
+      setSelectedId(saved[0]?.id || "demo-mira");
+      setCoin(prev => ({ ...prev, characterId: saved.some(c => c.id === prev.characterId) ? prev.characterId : (saved[0]?.id || null) }));
     }
     const { data: latestDraft } = await supabase.from("coin_drafts").select("id,name,ticker,description,character_id").order("updated_at", { ascending: false }).limit(1).maybeSingle();
     if (latestDraft) {
       setCoinDraftId(latestDraft.id);
-      setCoin({ name: latestDraft.name, ticker: latestDraft.ticker, description: latestDraft.description, characterId: latestDraft.character_id });
+      setCoin({ name: latestDraft.name, ticker: latestDraft.ticker, description: latestDraft.description, characterId: saved.some(c => c.id === latestDraft.character_id) ? latestDraft.character_id : null });
     }
     setLoadingCharacters(false);
   };
@@ -196,6 +195,8 @@ export default function Home() {
       setNotice("Save this persona under your connected wallet first. IDOLAB will then link the coin to that saved persona.");
       return;
     }
+    const ownershipCheck = await supabase.from("characters").select("id").eq("id", assigned.id).single();
+    if (ownershipCheck.error || !ownershipCheck.data) { setNotice("That character is not owned by the connected wallet. Choose one of your own saved characters."); return; }
     if (!tokenImage) { setNotice("Upload a PNG, JPG or WebP token image first."); return; }
     const buyAmount = Number(initialBuySol);
     if (!Number.isFinite(buyAmount) || buyAmount < 0.0001 || buyAmount > 10) { setNotice("Initial buy must be between 0.0001 and 10 SOL."); return; }
@@ -227,7 +228,7 @@ export default function Home() {
 
       const draftPayload = {
         user_id: userId,
-        character_id: assigned?.source === "database" ? assigned.id : null,
+        character_id: assigned.id,
         name: coin.name.trim(),
         ticker: coin.ticker.trim().toUpperCase(),
         description: coin.description.trim(),
@@ -312,6 +313,7 @@ export default function Home() {
 
   const saveCoinDraft = async () => {
     if (!coin.name.trim() || !coin.ticker.trim()) { setNotice("Add a token name and ticker first."); return; }
+    if (!assigned || assigned.source !== "database") { setNotice("Choose one of the characters you created with this connected wallet before saving the coin draft."); return; }
     if (!publicKey) { setNotice("Connect your Solana wallet to save this launch draft."); return; }
     if (!supabase || !userId) { setNotice(walletAuthBusy ? "Verifying your wallet…" : "Wallet verification is required to save this draft."); return; }
     setSavingCoinDraft(true);
@@ -359,7 +361,7 @@ export default function Home() {
             <div className="panel character-detail"><div className="detail-top"><div><div className="eyebrow">VIRTUAL TALENT PROFILE</div><h2>{selected?.name || "Select a character"}</h2></div><span className="draft-tag"><span/> {selected?.source === "database" ? "SAVED PROFILE" : "SAMPLE CONCEPT"}</span></div>
               <div className="character-stage"><div className="stage-topline"><span><Radio size={12}/> CHARACTER PREVIEW</span><span>PERSONA PREVIEW</span></div><Avatar style={selected?.style || "custom"} name={selected?.name || "IDOL"}/><div className="stage-bottom"><div><span>PERSONA TYPE</span><b>{selected?.archetype}</b></div><div className="stage-controls"><span><Mic2 size={14}/></span><span><Headphones size={14}/></span><span><Heart size={14}/></span></div></div></div>
               <div className="profile-copy"><label>PERSONALITY</label><p>{selected?.bio}</p><label>VISUAL DESIGN</label><p>{selected?.look || "Custom avatar concept. Add a visual direction to define the look."}</p></div>
-              <div className="detail-actions"><button className="secondary-button" onClick={() => {setCoin(p=>({...p,characterId:selected?.id || null}));go("launch");}}>Assign to a coin <ArrowUpRight size={15}/></button><button className="quiet-button" onClick={() => setNotice("AI artwork, voice and motion generation unlock after creator-fee funding and provider billing are connected.")}><WandSparkles size={15}/> Generate assets <LockKeyhole size={13}/></button></div>
+              <div className="detail-actions"><button className="secondary-button" disabled={selected?.source !== "database"} onClick={() => {if(selected?.source === "database"){setCoin(p=>({...p,characterId:selected.id}));go("launch");}}}>{selected?.source === "database" ? "Use for my coin" : "Save character to use for a coin"} <ArrowUpRight size={15}/></button><button className="quiet-button" onClick={() => setNotice("AI artwork, voice and motion generation unlock after creator-fee funding and provider billing are connected.")}><WandSparkles size={15}/> Generate assets <LockKeyhole size={13}/></button></div>
               <div className="generation-panel">
                 <div className="eyebrow">CREATOR-FUNDED CONTENT</div>
                 <h3>Generate a post</h3>
@@ -385,7 +387,7 @@ export default function Home() {
             <div className="field"><label>TOKEN NAME</label><input value={coin.name} onChange={e=>setCoin(p=>({...p,name:e.target.value}))} placeholder="e.g. MIRA"/></div>
             <div className="field"><label>TICKER</label><input maxLength={10} value={coin.ticker} onChange={e=>setCoin(p=>({...p,ticker:e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"")}))} placeholder="e.g. MIRA"/></div>
             <div className="field"><label>DESCRIPTION</label><textarea value={coin.description} onChange={e=>setCoin(p=>({...p,description:e.target.value}))} placeholder="Describe the coin, creator and character's world..."/></div>
-            <div className="field"><label>ASSIGNED CREATOR</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value || null}))}><option value="">Choose a character</option>{characters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select></div>
+            <div className="field"><label>YOUR CHARACTER FOR THIS COIN</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value || null}))}><option value="">Choose one of your characters</option>{ownedCharacters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select><small>Only characters created and saved by this connected wallet can be attached to its coin. Other creators’ characters and demo concepts cannot be selected.</small>{ownedCharacters.length === 0 && <button type="button" className="secondary-button full-button" onClick={()=>go("studio")}>Create and save your first character</button>}</div>
             <div className="field"><label>TOKEN IMAGE</label><label className="upload-field"><Upload size={16}/><span>{tokenImage ? tokenImage.name : "Choose PNG, JPG or WebP image (max 5 MB)"}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTokenImage(e.target.files?.[0] || null)}/></label></div>
             <div className="field"><label>INITIAL BUY (SOL)</label><input type="number" min="0.0001" max="10" step="0.001" value={initialBuySol} onChange={e=>setInitialBuySol(e.target.value)}/><small>Paid directly by the connected wallet. Review the amount in Phantom before signing.</small></div>
             <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>IDOLAB pins the image and metadata to IPFS, requests a PumpPortal local transaction, then your connected wallet signs and pays. Pump.fun, network and any applicable trading fees are separate.</p></div></div>
