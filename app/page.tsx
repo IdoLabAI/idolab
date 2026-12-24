@@ -50,7 +50,7 @@ export default function Home() {
   const [loadingCharacters, setLoadingCharacters] = useState(false);
   const [coinDraftId, setCoinDraftId] = useState<string | null>(null);
   const [savingCoinDraft, setSavingCoinDraft] = useState(false);
-  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this virtual creator to their audience.");
+  const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this character to their audience.");
   const [generatedContent, setGeneratedContent] = useState("");
   const [generating, setGenerating] = useState(false);
   const [creatorBalance, setCreatorBalance] = useState<{ available_usd: number; reserved_usd: number; lifetime_funded_usd: number; lifetime_spent_usd: number } | null>(null);
@@ -66,9 +66,9 @@ export default function Home() {
   const ownedCharacters = characters.filter(c => c.source === "database");
   const assigned = ownedCharacters.find(c => c.id === coin.characterId);
   const nav = [
-    { id: "studio", label: "Creator studio", icon: UserRound },
+    { id: "studio", label: "Character studio", icon: UserRound },
     { id: "launch", label: "Token launch", icon: Coins },
-    { id: "economy", label: "Creator economy", icon: CircleDollarSign }
+    { id: "economy", label: "Character economy", icon: CircleDollarSign }
   ];
 
   const loadCharacters = async () => {
@@ -177,7 +177,7 @@ export default function Home() {
   };
 
   const generateContent = async () => {
-    if (!supabase || !userId) { setNotice("Connect your Solana wallet first. Content generation uses the wallet owner’s creator balance."); return; }
+    if (!supabase || !userId) { setNotice("Connect your Solana wallet first. Content generation uses the wallet owner’s character balance."); return; }
     if (!selected || selected.source !== "database") { setNotice("Save this character to your account before generating content."); return; }
     if (!generationPrompt.trim()) { setNotice("Enter a content brief first."); return; }
     setGenerating(true); setGeneratedContent(""); setNotice("");
@@ -343,14 +343,14 @@ export default function Home() {
   return <main className="app-shell">
     <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
       <a className="brand" href="#" onClick={() => go("studio")}><span className="brand-mark"><Orbit size={19}/></span><span>IDO<span className="brand-accent">LAB</span></span><span className="brand-live">BETA</span></a>
-      <div className="workspace-label">CREATOR SPACE</div>
+      <div className="workspace-label">CHARACTER SPACE</div>
       <nav className="side-nav">{nav.map(item => <button key={item.id} className={section === item.id ? "side-link active" : "side-link"} onClick={() => go(item.id)}><item.icon size={17}/>{item.label}{section === item.id && <span className="active-dot"/>}</button>)}</nav>
-      <div className="sidebar-feature"><div className="feature-icon"><WandSparkles size={16}/></div><b>Your character. Your coin.</b><p>Build a virtual creator identity and connect it to a Solana launch.</p><span className="feature-tag"><Radio size={11}/> CREATOR-FIRST</span></div>
-      <div className="sidebar-bottom"><div className="funding-card"><div className="funding-icon"><LockKeyhole size={16}/></div><b>Creator-funded AI</b><p>Generation only runs against that creator’s cleared fee balance.</p><span className="status-pill"><span/> Billing integration pending</span></div><div className="profile-row"><div className="profile-avatar">I</div><div><b>{publicKey?.toBase58() || "Public workspace"}</b><small>{publicKey ? (walletAuthBusy ? "Verifying wallet…" : userId ? "Creator wallet connected" : "Wallet connected") : "Connect wallet to create"}</small></div></div></div>
+      <div className="sidebar-feature"><div className="feature-icon"><WandSparkles size={16}/></div><b>Your character. Your coin.</b><p>Build a virtual character identity and connect it to a Solana launch.</p><span className="feature-tag"><Radio size={11}/> CHARACTER-FIRST</span></div>
+      <div className="sidebar-bottom"><div className="funding-card"><div className="funding-icon"><LockKeyhole size={16}/></div><b>Character-funded AI</b><p>Generation only runs against this character’s available balance.</p><span className="status-pill"><span/> Billing integration pending</span></div><div className="profile-row"><div className="profile-avatar">I</div><div><b>{publicKey?.toBase58() || "Public workspace"}</b><small>{publicKey ? (walletAuthBusy ? "Verifying wallet…" : userId ? "Character wallet connected" : "Wallet connected") : "Connect wallet to create"}</small></div></div></div>
     </aside>
 
     <section className="main-panel">
-      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X/> : <Menu/>}</button><div className="breadcrumb">Creator space <ChevronRight size={14}/><b>{nav.find(n => n.id === section)?.label}</b></div><div className="top-actions">
+      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X/> : <Menu/>}</button><div className="breadcrumb">Character space <ChevronRight size={14}/><b>{nav.find(n => n.id === section)?.label}</b></div><div className="top-actions">
         <span className="network-tag"><span/> SOLANA</span>
         <WalletMultiButton className="wallet-button" />
       </div></header>
@@ -358,7 +358,7 @@ export default function Home() {
       <div className="content">
         {notice && <div className="notice"><Check size={16}/><span>{notice}</span><button onClick={() => setNotice("")}>×</button></div>}
         {section === "studio" && <>
-          <div className="page-heading studio-hero"><div className="studio-hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> IDOLAB / CREATOR STUDIO</div><h1>Make them <em>impossible to ignore.</em></h1><p>Build a digital personality, shape its voice and turn its audience into an on-chain community.</p><div className="hero-proof"><span><i/> PERSONA BUILDER</span><span>01 — 03 / STUDIO</span></div></div><div className="studio-hero-aside"><div className="hero-aside-label">THE CREATOR ECONOMY</div><strong>Character first.<br/><em>Token when ready.</em></strong><span>One workspace for identity, content and launch.</span><div className="hero-orbit"><b>i</b><i/><i/><i/></div></div></div>
+          <div className="page-heading studio-hero"><div className="studio-hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> IDOLAB / CHARACTER STUDIO</div><h1>Make them <em>impossible to ignore.</em></h1><p>Build a digital personality, shape its voice and turn its audience into an on-chain community.</p><div className="hero-proof"><span><i/> PERSONA BUILDER</span><span>01 — 03 / STUDIO</span></div></div><div className="studio-hero-aside"><div className="hero-aside-label">THE CHARACTER ECONOMY</div><strong>Character first.<br/><em>Token when ready.</em></strong><span>One workspace for identity, content and launch.</span><div className="hero-orbit"><b>i</b><i/><i/><i/></div></div></div>
           <div className="studio-layout">
             <div className="panel character-list-panel"><div className="panel-heading"><div><h2>Your characters</h2><p>{loadingCharacters ? "Loading your saved cast…" : `${characters.length} profiles · demo personas included`}</p></div><span className="count-badge">{characters.length} <small>CAST</small></span></div>
               <div className="character-list">{characters.map(c=><button key={c.id} className={selectedId === c.id ? "character-row chosen" : "character-row"} onClick={() => setSelectedId(c.id)}><Avatar style={c.style} name={c.name} compact/><div className="character-info"><b>{c.name}</b><small>{c.archetype}{c.source === "database" ? " · SAVED" : " · SAMPLE"}</small></div><ChevronRight size={16}/></button>)}</div>
@@ -369,9 +369,9 @@ export default function Home() {
               <div className="profile-copy"><label>PERSONALITY</label><p>{selected?.bio}</p><label>VISUAL DESIGN</label><p>{selected?.look || "Custom avatar concept. Add a visual direction to define the look."}</p></div>
               <div className="detail-actions"><button className="secondary-button" disabled={selected?.source !== "database"} onClick={() => {if(selected?.source === "database"){setCoin(p=>({...p,characterId:selected.id}));go("launch");}}}>{selected?.source === "database" ? "Use for my coin" : "Save character to use for a coin"} <ArrowUpRight size={15}/></button><button className="quiet-button" onClick={() => setNotice("AI artwork, voice and motion generation unlock after creator-fee funding and provider billing are connected.")}><WandSparkles size={15}/> Generate assets <LockKeyhole size={13}/></button></div>
               <div className="generation-panel">
-                <div className="eyebrow">CREATOR-FUNDED CONTENT</div>
+                <div className="eyebrow">CHARACTER CONTENT</div>
                 <h3>Generate a post</h3>
-                <p>Text generation reserves this creator's own cleared balance before calling the AI provider.</p>
+                <p>Text generation reserves this character's available balance before calling the AI provider.</p>
                 <textarea value={generationPrompt} onChange={e=>setGenerationPrompt(e.target.value)} placeholder="Describe the post you want..."/>
                 <button className="primary-button" onClick={generateContent} disabled={generating || selected?.source !== "database" || !userId || walletAuthBusy}>
                   {generating ? "Generating…" : "Generate content"} <WandSparkles size={15}/>
@@ -385,22 +385,22 @@ export default function Home() {
             <div className="form-grid"><div className="field"><label>STAGE NAME</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. NOVA"/></div><div className="field"><label>CHARACTER TYPE</label><select value={archetype} onChange={e=>setArchetype(e.target.value)}><option>Streamer</option><option>Digital host</option><option>Music creator</option><option>Digital artist</option><option>Gaming creator</option><option>Community personality</option></select></div><div className="field full"><label>PERSONALITY / CHANNEL BIO</label><textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="What's their vibe? What do they stream, talk about or create? What makes viewers come back?"/></div><div className="field full"><label>APPEARANCE / SIGNATURE STYLE</label><input value={look} onChange={e=>setLook(e.target.value)} placeholder="Hair, outfit, accessories, palette, visual references..."/></div></div>
             <div className="form-footer"><span>{supabase ? "Connect your wallet to save this persona permanently." : "Connect your wallet to save and link this persona."}</span><button className="primary-button" onClick={saveCharacter}>Save character <ArrowUpRight size={15}/></button></div>
           </div>
-          <div className="workflow-strip"><div><Clapperboard size={17}/><span><b>Character</b><small>Define the persona</small></span></div><ChevronRight size={15}/><div><Video size={17}/><span><b>Content</b><small>Generate creator assets</small></span></div><ChevronRight size={15}/><div><Coins size={17}/><span><b>Coin</b><small>Launch on Solana</small></span></div></div>
+          <div className="workflow-strip"><div><Clapperboard size={17}/><span><b>Character</b><small>Define the persona</small></span></div><ChevronRight size={15}/><div><Video size={17}/><span><b>Content</b><small>Generate character content</small></span></div><ChevronRight size={15}/><div><Coins size={17}/><span><b>Coin</b><small>Launch on Solana</small></span></div></div>
         </>}
         {section === "launch" && <>
-          <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/> SOLANA TOKEN WORKFLOW</div><h1>Launch a coin for <em>your creator.</em></h1><p>Set the token identity, review the launch details and sign with your Solana wallet.</p></div><div className="heading-chip"><Coins size={14}/> SOLANA · PUMP.FUN</div></div>
+          <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/> SOLANA TOKEN WORKFLOW</div><h1>Launch a coin for <em>your character.</em></h1><p>Set the token identity, review the launch details and sign with your Solana wallet.</p></div><div className="heading-chip"><Coins size={14}/> SOLANA · PUMP.FUN</div></div>
           <div className="launch-layout"><div className="panel launch-form"><div className="panel-heading"><div><h2>Token identity</h2><p>Prepare the coin's public-facing details.</p></div><span className="step-label">SETUP 01 / 02</span></div>
             <div className="field"><label>TOKEN NAME</label><input value={coin.name} onChange={e=>setCoin(p=>({...p,name:e.target.value}))} placeholder="e.g. MIRA"/></div>
             <div className="field"><label>TICKER</label><input maxLength={10} value={coin.ticker} onChange={e=>setCoin(p=>({...p,ticker:e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"")}))} placeholder="e.g. MIRA"/></div>
-            <div className="field"><label>DESCRIPTION</label><textarea value={coin.description} onChange={e=>setCoin(p=>({...p,description:e.target.value}))} placeholder="Describe the coin, creator and character's world..."/></div>
-            <div className="field"><label>YOUR CHARACTER FOR THIS COIN</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value || null}))}><option value="">Choose one of your characters</option>{ownedCharacters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select><small>Only characters created and saved by this connected wallet can be attached to its coin. Other creators’ characters and demo concepts cannot be selected.</small>{ownedCharacters.length === 0 && <button type="button" className="secondary-button full-button" onClick={()=>go("studio")}>Create and save your first character</button>}</div>
+            <div className="field"><label>DESCRIPTION</label><textarea value={coin.description} onChange={e=>setCoin(p=>({...p,description:e.target.value}))} placeholder="Describe the coin and your character's world..."/></div>
+            <div className="field"><label>YOUR CHARACTER FOR THIS COIN</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value || null}))}><option value="">Choose one of your characters</option>{ownedCharacters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select><small>Only characters created and saved by this connected wallet can be attached to its coin. Other wallets’ characters and demo concepts cannot be selected.</small>{ownedCharacters.length === 0 && <button type="button" className="secondary-button full-button" onClick={()=>go("studio")}>Create and save your first character</button>}</div>
             <div className="field"><label>TOKEN IMAGE</label><label className="upload-field"><Upload size={16}/><span>{tokenImage ? tokenImage.name : "Choose PNG, JPG or WebP image (max 5 MB)"}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTokenImage(e.target.files?.[0] || null)}/></label></div>
             <div className="field"><label>INITIAL BUY (SOL)</label><input type="number" min="0.0001" max="10" step="0.001" value={initialBuySol} onChange={e=>setInitialBuySol(e.target.value)}/><small>Paid directly by the connected wallet. Review the amount in Phantom before signing.</small></div>
             <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>IDOLAB pins the image and metadata to IPFS, requests a PumpPortal local transaction, then your connected wallet signs and pays. Pump.fun, network and any applicable trading fees are separate.</p></div></div>
             <button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft}>{savingCoinDraft ? "Saving…" : "Save launch draft"} <ArrowUpRight size={15}/></button>
             <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || walletAuthBusy || !userId || !publicKey || !tokenImage}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
             {launchResult && <div className="launch-result"><b>Launch confirmed</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a></div>}</div>
-            <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">TOKEN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>VIRTUAL CREATOR</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
+            <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">TOKEN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>CHARACTER</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
             <div className="panel checklist"><h3>Launch readiness</h3><div><Check size={15}/> Character selected</div><div><Check size={15}/> Token identity prepared</div><div className={publicKey ? "" : "pending-check"}>{publicKey ? <Check size={15}/> : <LockKeyhole size={15}/>} {publicKey ? "Wallet connected" : "Connect wallet"}</div><div><Check size={15}/> PumpPortal local launch flow ready</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div></div></div>
         </>}
         {section === "economy" && <>
