@@ -192,6 +192,10 @@ export default function Home() {
     if (!supabase || !userId) { setNotice(walletAuthBusy ? "Verifying your wallet…" : "Wallet verification is required before launch."); return; }
     if (!publicKey || !signTransaction) { setNotice("Connect your Phantom wallet first. Your wallet will sign and pay for the launch."); return; }
     if (!coin.name.trim() || !/^[A-Z0-9]{1,10}$/.test(coin.ticker.trim().toUpperCase())) { setNotice("Enter a token name and a ticker of 1–10 letters or numbers."); return; }
+    if (!assigned || assigned.source !== "database") {
+      setNotice("Save this persona under your connected wallet first. IDOLAB will then link the coin to that saved persona.");
+      return;
+    }
     if (!tokenImage) { setNotice("Upload a PNG, JPG or WebP token image first."); return; }
     const buyAmount = Number(initialBuySol);
     if (!Number.isFinite(buyAmount) || buyAmount < 0.0001 || buyAmount > 10) { setNotice("Initial buy must be between 0.0001 and 10 SOL."); return; }
