@@ -112,7 +112,7 @@ export default function Home() {
       const { data, error } = await supabase.auth.signInWithWeb3({
         chain: "solana",
         statement: "Verify this Solana wallet for IDOLAB persona and coin ownership. This message does not authorize a transaction.",
-        wallet,
+        wallet: wallet as any,
       });
       if (!active) return;
       setWalletAuthBusy(false);
