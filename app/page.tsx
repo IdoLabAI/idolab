@@ -70,7 +70,7 @@ export default function Home() {
     if (!supabase) return;
     setLoadingCharacters(true);
     let saved: Character[] = [];
-    const { data, error } = await supabase.from("characters").select("id,name,archetype,bio,look,style").order("created_at", { ascending: false });
+    const { data, error } = await supabase.from("characters").select("id,name,archetype,bio,look,style").eq("user_id", userId).order("created_at", { ascending: false });
     if (error) {
       setNotice(`Could not load saved characters: ${error.message}`);
     } else {
@@ -196,7 +196,7 @@ export default function Home() {
       setNotice("Save this persona under your connected wallet first. IDOLAB will then link the coin to that saved persona.");
       return;
     }
-    const ownershipCheck = await supabase.from("characters").select("id").eq("id", assigned.id).single();
+    const ownershipCheck = await supabase.from("characters").select("id").eq("id", assigned.id).eq("user_id", userId).single();
     if (ownershipCheck.error || !ownershipCheck.data) { setNotice("That character is not owned by the connected wallet. Choose one of your own saved characters."); return; }
     if (!tokenImage) { setNotice("Upload a PNG, JPG or WebP token image first."); return; }
     const buyAmount = Number(initialBuySol);
