@@ -214,3 +214,5 @@ html,body{background:#080a10;color:#f1f3fa}
 .content-access-note{display:inline-flex;align-items:center;gap:6px;color:#a0a9bd;font-size:11px;line-height:1.5;padding:6px 0;}
 .content-access-note svg{flex-shrink:0;color:#ff8a9a;}
 .launch-result .primary-button{margin-top:9px;align-self:flex-start;}
+
+.artwork-error{margin:12px 0;padding:12px 14px;background:#321c29;border:1px solid #9b5166;border-radius:8px;color:#ffc1d0;font-size:13px;line-height:1.5}.artwork-error b{display:block;font-weight:600}.artwork-error p{margin:4px 0 0;color:#ead5dc;font-size:12px}

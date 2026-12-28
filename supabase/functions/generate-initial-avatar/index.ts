@@ -132,8 +132,27 @@ Deno.serve(async (req: Request) => {
     });
     const imageResult = await imageResponse.json();
     if (!imageResponse.ok) {
-      await fail(admin, characterId, userId, `openai_http_${imageResponse.status}`);
-      return json({ error: "image_provider_failed", message: "The image provider could not generate this avatar. The request did not charge character funds." }, 502);
+      // Keep diagnostics safe: never store a provider message, prompt, response body or API key.
+      const rawCode = typeof imageResult?.error?.code === "string" ? imageResult.error.code : "";
+      const billingCodes = ["insufficient_quota", "billing_not_active", "credit_balance_exhausted", "api_key_spend_limit_exceeded", "project_spend_limit_exceeded", "organization_spend_limit_exceeded", "organization_usage_limit_exceeded", "billing_hard_limit_reached"];
+      const rateCodes = ["rate_limit_exceeded", "slow_down", "flex_unavailable"];
+      const knownCode = [...billingCodes, ...rateCodes].includes(rawCode) ? rawCode : "unknown";
+      const code = `openai_http_${imageResponse.status}${knownCode !== "unknown" ? "_" + knownCode : ""}`;
+      await fail(admin, characterId, userId, code);
+      console.warn("Initial artwork provider rejection", { provider_status: imageResponse.status, provider_code: knownCode });
+      const saved = "Your character is saved. No SOL was charged.";
+      if (imageResponse.status === 429) {
+        const message = billingCodes.includes(rawCode)
+          ? "IDOLAB's artwork service has reached an API billing or quota limit. Please retry after the service is restored. "
+          : rateCodes.includes(rawCode)
+            ? "The artwork service is temporarily rate-limited. Please wait before retrying. "
+            : "The artwork service is limited by its API quota or request rate. Please retry after the service is restored. ";
+        return json({ error: "image_provider_limit", message: message + saved }, 503);
+      }
+      if (imageResponse.status === 401 || imageResponse.status === 403) {
+        return json({ error: "image_provider_access", message: "IDOLAB's artwork service needs its API access fixed. " + saved }, 503);
+      }
+      return json({ error: "image_provider_failed", message: "The image provider could not generate this artwork. " + saved }, 502);
     }
     const base64 = imageResult?.data?.[0]?.b64_json;
     if (typeof base64 !== "string" || !base64.length) {

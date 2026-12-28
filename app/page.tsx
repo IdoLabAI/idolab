@@ -7,9 +7,19 @@ import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 
-type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; avatarUrl?: string; avatarPath?: string; avatarStatus?: "not_started" | "generating" | "complete" | "failed"; avatarAttempts?: number; };
+type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; avatarUrl?: string; avatarPath?: string; avatarStatus?: "not_started" | "generating" | "complete" | "failed"; avatarAttempts?: number; avatarError?: string; };
 type CoinDraft = { name: string; ticker: string; description: string; characterId: string | null; };
-type DbCharacter = { id: string; name: string; archetype: string; bio: string; look: string | null; style: string | null; avatar_path: string | null; avatar_status: "not_started" | "generating" | "complete" | "failed"; avatar_attempts: number; };
+type DbCharacter = { id: string; name: string; archetype: string; bio: string; look: string | null; style: string | null; avatar_path: string | null; avatar_status: "not_started" | "generating" | "complete" | "failed"; avatar_attempts: number; avatar_last_error: string | null; };
+
+function artworkErrorMessage(code?: string | null) {
+  if (!code) return undefined;
+  if (code.startsWith("openai_http_429")) {
+    if (/(rate_limit_exceeded|slow_down|flex_unavailable)$/.test(code)) return "The artwork service is temporarily rate-limited. Wait before retrying. Your character is saved and no SOL was charged.";
+    return "The artwork service has reached an API quota, billing or request limit. Your character is saved and no SOL was charged. Retry once the service is restored.";
+  }
+  if (/^openai_http_(401|403)/.test(code)) return "The artwork service needs its API access fixed. Your character is saved and no SOL was charged.";
+  return "Artwork generation did not finish. Your character is saved and no SOL was charged.";
+}
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -151,7 +161,7 @@ export default function Home() {
     setLoadingCharacters(true);
     const load = async () => {
       try {
-        const { data, error } = await client.from("characters").select("id,name,archetype,bio,look,style,avatar_path,avatar_status,avatar_attempts").eq("user_id", userId).order("created_at", { ascending: false });
+        const { data, error } = await client.from("characters").select("id,name,archetype,bio,look,style,avatar_path,avatar_status,avatar_attempts,avatar_last_error").eq("user_id", userId).order("created_at", { ascending: false });
         if (!active) return;
         if (error) { setNotice(`Could not load saved characters: ${error.message}`); return; }
         const saved: Character[] = (data as DbCharacter[]).map(row => ({
@@ -159,7 +169,7 @@ export default function Home() {
           look: row.look || "", style: row.style === "mira" || row.style === "kairo" ? row.style : "custom", source: "database",
           avatarUrl: row.avatar_path ? client.storage.from("token-assets").getPublicUrl(row.avatar_path).data.publicUrl : undefined,
           avatarPath: row.avatar_path || undefined,
-          avatarStatus: row.avatar_status || "not_started", avatarAttempts: row.avatar_attempts || 0,
+          avatarStatus: row.avatar_status || "not_started", avatarAttempts: row.avatar_attempts || 0, avatarError: artworkErrorMessage(row.avatar_last_error),
         }));
         setCharacters([...starterCharacters, ...saved]);
         const { data: latestDraft } = await client.from("coin_drafts").select("id,name,ticker,description,character_id").eq("user_id", userId).eq("status", "draft").order("updated_at", { ascending: false }).limit(1).maybeSingle();
@@ -168,6 +178,8 @@ export default function Home() {
         if (latestDraft && !launchEdited.current && saved.some(c => c.id === latestDraft.character_id)) {
           setCoinDraftId(latestDraft.id);
           setCoin({ name: latestDraft.name, ticker: latestDraft.ticker, description: latestDraft.description, characterId: latestDraft.character_id });
+        } else if (!launchEdited.current && !latestDraft && saved[0]?.avatarStatus === "failed") {
+          setCoin(prev => ({ ...prev, characterId: saved[0].id }));
         }
       } finally {
         if (active) setLoadingCharacters(false);
@@ -210,35 +222,51 @@ export default function Home() {
 
   const generateInitialAvatar = async (characterId: string) => {
     if (!supabase || !walletVerified || avatarGeneratingId) return false;
+    const client = supabase;
     const address = walletAddress;
     setAvatarGeneratingId(characterId);
     setNotice("Generating the free initial character artwork…");
-    const { data, error } = await supabase.functions.invoke("generate-initial-avatar", { body: { character_id: characterId } });
-    setAvatarGeneratingId(null);
-    if (activeWalletRef.current !== address) return false;
-    if (error || data?.error) {
-      let serverMessage = data?.message;
-      try {
-        const response = (error as { context?: Response } | null)?.context;
-        if (response) serverMessage = (await response.clone().json())?.message || serverMessage;
-      } catch { /* Use the existing error notice if the response body cannot be read. */ }
-      const { data: current } = await supabase.from("characters").select("avatar_status,avatar_attempts,avatar_path").eq("id", characterId).single();
+    setCharacters(prev => prev.map(c => c.id === characterId ? { ...c, avatarError: undefined } : c));
+    try {
+      const { data, error } = await client.functions.invoke("generate-initial-avatar", { body: { character_id: characterId } });
+      if (activeWalletRef.current !== address) return false;
+      if (error || data?.error || !data?.avatar_path) {
+        let serverMessage = typeof data?.message === "string" ? data.message : undefined;
+        try {
+          const response = (error as { context?: Response } | null)?.context;
+          if (response) serverMessage = (await response.clone().json())?.message || serverMessage;
+        } catch { /* Fall back to the stored status. */ }
+        const { data: current } = await client.from("characters").select("avatar_status,avatar_attempts,avatar_path,avatar_last_error").eq("id", characterId).single();
+        if (activeWalletRef.current !== address) return false;
+        const ready = current?.avatar_status === "complete" && !!current?.avatar_path;
+        const message = serverMessage || artworkErrorMessage(current?.avatar_last_error) || "Artwork generation did not finish. Your character is saved. Please check its status before retrying.";
+        setCharacters(prev => prev.map(c => c.id === characterId ? {
+          ...c,
+          avatarStatus: current?.avatar_status || data?.status || "failed",
+          avatarAttempts: current?.avatar_attempts ?? c.avatarAttempts ?? 0,
+          avatarUrl: current?.avatar_path ? client.storage.from("token-assets").getPublicUrl(current.avatar_path).data.publicUrl : c.avatarUrl,
+          avatarPath: current?.avatar_path || c.avatarPath,
+          avatarError: ready ? undefined : message,
+        } : c));
+        setNotice(ready ? "Character artwork generated and saved." : message);
+        return ready;
+      }
+      const avatarUrl = data.avatar_url || client.storage.from("token-assets").getPublicUrl(data.avatar_path).data.publicUrl;
       setCharacters(prev => prev.map(c => c.id === characterId ? {
-        ...c,
-        avatarStatus: current?.avatar_status || data?.status || "failed",
-        avatarAttempts: current?.avatar_attempts ?? c.avatarAttempts ?? 0,
-        avatarUrl: current?.avatar_path ? supabase.storage.from("token-assets").getPublicUrl(current.avatar_path).data.publicUrl : c.avatarUrl,
-        avatarPath: current?.avatar_path || c.avatarPath,
+        ...c, avatarUrl, avatarPath: data.avatar_path || c.avatarPath, avatarStatus: "complete", avatarAttempts: data.attempts_used ?? c.avatarAttempts ?? 1, avatarError: undefined,
       } : c));
-      setNotice(serverMessage || error?.message || "Avatar generation failed. Your character is saved; retry is available if a free attempt remains.");
+      setNotice("Character artwork generated and saved. IDOLAB covered your first avatar.");
+      return true;
+    } catch {
+      if (activeWalletRef.current === address) {
+        const message = "Could not finish the artwork request. Your character is saved; refresh to check its status before retrying.";
+        setCharacters(prev => prev.map(c => c.id === characterId ? { ...c, avatarError: message } : c));
+        setNotice(message);
+      }
       return false;
+    } finally {
+      setAvatarGeneratingId(null);
     }
-    const avatarUrl = data.avatar_url || (data.avatar_path ? supabase.storage.from("token-assets").getPublicUrl(data.avatar_path).data.publicUrl : undefined);
-    setCharacters(prev => prev.map(c => c.id === characterId ? {
-      ...c, avatarUrl, avatarPath: data.avatar_path || c.avatarPath, avatarStatus: "complete", avatarAttempts: data.attempts_used ?? c.avatarAttempts ?? 1,
-    } : c));
-    setNotice("Character artwork generated and saved. IDOLAB covered your first avatar.");
-    return true;
   };
 
   const saveCharacter = async () => {
@@ -249,11 +277,11 @@ export default function Home() {
     const address = walletAddress;
     setSavingCharacter(true);
     try {
-      const { data, error } = await supabase.from("characters").insert({ ...values, user_id: userId }).select("id,name,archetype,bio,look,style,avatar_path,avatar_status,avatar_attempts").single();
+      const { data, error } = await supabase.from("characters").insert({ ...values, user_id: userId }).select("id,name,archetype,bio,look,style,avatar_path,avatar_status,avatar_attempts,avatar_last_error").single();
       if (error) { setNotice(`Character wasn't saved: ${error.message}`); return; }
       if (activeWalletRef.current !== address) return;
       const row = data as DbCharacter;
-      const item: Character = { id: row.id, name: row.name, archetype: row.archetype, bio: row.bio, look: row.look || "", style: "custom", source: "database", avatarStatus: row.avatar_status, avatarAttempts: row.avatar_attempts };
+      const item: Character = { id: row.id, name: row.name, archetype: row.archetype, bio: row.bio, look: row.look || "", style: "custom", source: "database", avatarStatus: row.avatar_status, avatarAttempts: row.avatar_attempts, avatarError: artworkErrorMessage(row.avatar_last_error) };
       setCharacters(prev => [...prev, item]);
       setSelectedId(item.id);
       launchEdited.current = true;
@@ -503,6 +531,7 @@ export default function Home() {
             <div className="panel character-detail"><div className="detail-top"><div><div className="eyebrow">VIRTUAL TALENT PROFILE</div><h2>{selected?.name || "Select a character"}</h2></div><span className="draft-tag"><span/> {selected?.source === "database" ? "SAVED PROFILE" : "SAMPLE CONCEPT"}</span></div>
               <div className="character-stage"><div className="stage-topline"><span><Radio size={12}/> CHARACTER PREVIEW</span><span>PERSONA PREVIEW</span></div><Avatar style={selected?.style || "custom"} name={selected?.name || "IDOL"} imageUrl={selected?.avatarUrl}/><div className="stage-bottom"><div><span>PERSONA TYPE</span><b>{selected?.archetype}</b></div><div className="stage-controls"><span><Mic2 size={14}/></span><span><Headphones size={14}/></span><span><Heart size={14}/></span></div></div></div>
               <div className="profile-copy"><label>PERSONALITY</label><p>{selected?.bio}</p><label>VISUAL DESIGN</label><p>{selected?.look || "Custom avatar concept. Add a visual direction to define the look."}</p></div>
+              {selected?.source === "database" && selected.avatarStatus !== "complete" && avatarGeneratingId !== selected.id && selected.avatarError && <div role="alert" className="artwork-error"><b>Artwork generation unavailable</b><p>{selected.avatarError}</p></div>}
               <div className="detail-actions">{selected?.source === "database" && selected.avatarStatus !== "complete" && <button className="quiet-button" disabled={avatarGeneratingId === selected.id || (selected.avatarStatus === "failed" && (selected.avatarAttempts || 0) >= 2)} onClick={() => void generateInitialAvatar(selected.id)}><WandSparkles size={15}/> {avatarGeneratingId === selected.id || selected.avatarStatus === "generating" ? "Generating avatar…" : selected.avatarStatus === "failed" ? "Retry free avatar" : "Generate free avatar"}</button>}<button className="secondary-button" disabled={characterBusy || launching} onClick={() => {if(selected?.source === "database" && walletVerified){editCoin({characterId:selected.id});go("launch");}else{go("launch");}}}>{selected?.source === "database" && walletVerified ? "Use for my coin" : "Create your own character & coin"} <ArrowUpRight size={15}/></button>{walletVerified && selected?.source === "database" && !canGenerateContent && <span className="content-access-note"><LockKeyhole size={13}/> {selectedAccess?.checking ? "Checking coin launch…" : selectedAccess?.message || "Content unlocks after coin launch."}</span>}{walletVerified && selected?.source === "database" && !canGenerateContent && selectedAccess?.reason && ["launch_verification_pending", "launch_lookup_failed", "check_failed"].includes(selectedAccess.reason) && <button className="quiet-button" onClick={()=>setContentAccessRetry(v=>v+1)}>Retry launch verification</button>}</div>
               {canGenerateContent && <div className="generation-panel">
                 <div className="eyebrow">CHARACTER CONTENT</div>
@@ -537,8 +566,9 @@ export default function Home() {
                     {!publicKey ? <WalletMultiButton className="wallet-button"/> : !walletVerified ? <button type="button" className="secondary-button" disabled={walletAuthBusy} onClick={()=>setWalletVerifyAttempt(v=>v+1)}>{walletAuthBusy ? "Verifying wallet…" : "Verify wallet"}</button> : <button type="button" className="primary-button" onClick={saveCharacter} disabled={characterBusy || launching || !name.trim() || !archetype.trim() || !bio.trim()}>{savingCharacter ? "Creating artwork…" : "Generate character artwork"} <WandSparkles size={15}/></button>}
                   </div>
                 </> : <>
-                  <div className="attached-character"><Avatar style={assigned.style} name={assigned.name} compact imageUrl={assigned.avatarUrl}/><div><b>{assigned.name}</b><small>{assigned.archetype}</small></div><span className={avatarReady ? "art-state ready" : "art-state"}>{avatarReady ? <Check size={14}/> : <Sparkles size={14}/>} {avatarReady ? "Artwork ready" : avatarGeneratingId === assigned.id || savingCharacter ? "Generating…" : "Artwork pending"}</span></div>
+                  <div className="attached-character"><Avatar style={assigned.style} name={assigned.name} compact imageUrl={assigned.avatarUrl}/><div><b>{assigned.name}</b><small>{assigned.archetype}</small></div><span className={avatarReady ? "art-state ready" : "art-state"}>{avatarReady ? <Check size={14}/> : <Sparkles size={14}/>} {avatarReady ? "Artwork ready" : avatarGeneratingId === assigned.id || savingCharacter ? "Generating…" : assigned.avatarStatus === "failed" ? "Artwork failed" : "Artwork pending"}</span></div>
                   <p className="attached-bio">{assigned.bio}</p>
+                  {!avatarReady && !characterBusy && assigned.avatarError && <div role="alert" className="artwork-error"><b>Artwork generation unavailable</b><p>{assigned.avatarError}</p></div>}
                   {!avatarReady && <button type="button" className="primary-button" disabled={characterBusy || launching || !walletVerified || (assigned.avatarAttempts || 0) >= 2} onClick={()=>void generateInitialAvatar(assigned.id)}>{characterBusy ? "Generating artwork…" : (assigned.avatarAttempts || 0) >= 2 ? "Free attempts used" : assigned.avatarStatus === "failed" ? "Retry free artwork" : "Generate free artwork"} <WandSparkles size={15}/></button>}
                   <button type="button" className="quiet-button" disabled={characterBusy || launching || Boolean(launchResult)} onClick={()=>editCoin({characterId:null})}><Plus size={15}/> Create a different character</button>
                 </>}
