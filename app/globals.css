@@ -148,7 +148,7 @@ html,body{background:#080a10;color:#f1f3fa}
 .vt-avatar.compact.has-image{border-radius:9px;box-shadow:none;}
 .character-stage>.vt-avatar.has-image{width:min(44%,310px);height:310px;top:53%;border:1px solid #aab7ff40;border-radius:14px;}
 .coin-avatar .vt-avatar.has-image{width:100%;height:100%;left:0;top:0;transform:none;border-radius:inherit;}
-.studio-hero:before{content:"";position:absolute;z-index:0;top:0;bottom:0;right:18%;width:38%;background-image:url('/characters/nyx-hd.webp');background-size:cover;background-position:center 32%;background-repeat:no-repeat;opacity:.55;mask-image:linear-gradient(90deg,transparent 0%,#000 32%,#000 76%,transparent 100%);pointer-events:none;}
+.studio-hero:before{content:"";position:absolute;z-index:0;top:0;bottom:0;right:18%;width:38%;background-image:url('/characters/aya-hd.webp');background-size:cover;background-position:center 32%;background-repeat:no-repeat;opacity:.55;mask-image:linear-gradient(90deg,transparent 0%,#000 32%,#000 76%,transparent 100%);pointer-events:none;}
 .studio-hero-copy,.studio-hero-aside{z-index:1;}
 @media(max-width:700px){.studio-hero:before{right:0;width:70%;opacity:.18}.character-stage>.vt-avatar.has-image{width:58%;height:260px;}}
 
