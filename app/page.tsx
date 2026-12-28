@@ -7,7 +7,7 @@ import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 
-type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; avatarUrl?: string; avatarPath?: string; avatarStatus?: "not_started" | "generating" | "complete" | "failed"; avatarAttempts?: number; };
+type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; avatarUrl?: string; avatarPosition?: string; avatarPath?: string; avatarStatus?: "not_started" | "generating" | "complete" | "failed"; avatarAttempts?: number; };
 type CoinDraft = { name: string; ticker: string; description: string; characterId: string | null; };
 type DbCharacter = { id: string; name: string; archetype: string; bio: string; look: string | null; style: string | null; avatar_path: string | null; avatar_status: "not_started" | "generating" | "complete" | "failed"; avatar_attempts: number; };
 
