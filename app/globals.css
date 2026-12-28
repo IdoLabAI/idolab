@@ -139,3 +139,15 @@ html,body{background:#080a10;color:#f1f3fa}
 @media(max-width:700px){.studio-hero{background:linear-gradient(135deg,#111622,#10131c 68%,#171526)}}
 
 .avatar-generated-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:22px;z-index:5;background:#11131c}.avatar-label{z-index:6;text-shadow:0 2px 8px #000}
+
+
+/* Real character portraits: replace the CSS-drawn placeholder faces when artwork exists. */
+.avatar-generated-image{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;z-index:5;background-repeat:no-repeat;background-color:#0b0e16;}
+.vt-avatar.has-image{overflow:hidden;border-radius:16px;background:#0b0e16;box-shadow:0 18px 48px #0008,0 0 36px #6c7fff20;}
+.vt-avatar.has-image .avatar-halo,.vt-avatar.has-image .avatar-body,.vt-avatar.has-image .avatar-spark,.vt-avatar.has-image .avatar-label{display:none;}
+.vt-avatar.compact.has-image{border-radius:9px;box-shadow:none;}
+.character-stage>.vt-avatar.has-image{width:min(44%,310px);height:310px;top:53%;border:1px solid #aab7ff40;border-radius:14px;}
+.coin-avatar .vt-avatar.has-image{width:100%;height:100%;left:0;top:0;transform:none;border-radius:inherit;}
+.studio-hero:before{content:"";position:absolute;z-index:0;top:0;bottom:0;right:18%;width:38%;background-image:url('/characters/roster.webp');background-size:300% 300%;background-position:100% 0%;background-repeat:no-repeat;opacity:.32;filter:saturate(.82);mask-image:linear-gradient(90deg,transparent 0%,#000 32%,#000 76%,transparent 100%);pointer-events:none;}
+.studio-hero-copy,.studio-hero-aside{z-index:1;}
+@media(max-width:700px){.studio-hero:before{right:0;width:70%;opacity:.18}.character-stage>.vt-avatar.has-image{width:58%;height:260px;}}
