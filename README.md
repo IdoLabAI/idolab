@@ -32,7 +32,6 @@ Keep Supabase secret keys, OpenAI keys, Pinata JWTs, and other provider credenti
 
 The live app and deployment are active. Wallet sign-in, character records, artwork storage, coin drafts, Pump.fun launch flow, and the Explore directory are implemented. A real launch depends on the connected wallet, provider availability, and Solana transaction costs.
 
-Creator-fee ingestion and attribution are not yet complete. The site must not promise that creator fees fund AI generation until fee receipts can be verified and credited. See [creator-funded generation](docs/creator-funded-generation.md).
 
 ## Contributing
 
