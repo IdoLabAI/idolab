@@ -80,7 +80,7 @@ export default function Home() {
   const [creatorBalance, setCreatorBalance] = useState<{ available_usd: number; reserved_usd: number; lifetime_funded_usd: number; lifetime_spent_usd: number } | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
   const [tokenImage, setTokenImage] = useState<File | null>(null);
-  const [initialBuySol, setInitialBuySol] = useState("0.01");
+  const [initialBuySol, setInitialBuySol] = useState("0");
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState("");
   const [launchResult, setLaunchResult] = useState<{ mint: string; signature: string; status: "submitted" | "confirmed" } | null>(null);
@@ -413,7 +413,7 @@ export default function Home() {
     if (assigned.avatarStatus !== "complete" || !assigned.avatarPath) { setNotice("Generate the character’s free initial avatar before launching your coin."); return; }
     if (tokenImage && (tokenImage.size > 5 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(tokenImage.type))) { setNotice("Choose a PNG, JPG or WebP image of at most 5 MB."); return; }
     const buyAmount = Number(initialBuySol);
-    if (!Number.isFinite(buyAmount) || buyAmount < 0.0001 || buyAmount > 10) { setNotice("Initial buy must be between 0.0001 and 10 SOL."); return; }
+    if (!Number.isFinite(buyAmount) || buyAmount < 0 || buyAmount > 10 || (buyAmount > 0 && buyAmount < 0.0001)) { const message="Enter 0 SOL to launch without buying, or 0.0001–10 SOL for an optional initial buy."; setNotice(message); setLaunchError(message); return; }
 
     setLaunching(true); setNotice(""); setLaunchError(""); setLaunchResult(null); setListingStatus("idle");
     const mintKeypair = Keypair.generate();
@@ -481,6 +481,15 @@ export default function Home() {
       }
       const txBytes = new Uint8Array(await txResponse.arrayBuffer());
       const transaction = VersionedTransaction.deserialize(txBytes);
+      // A zero-buy launch must not contain a Pump purchase instruction.
+      if (buyAmount === 0) {
+        const pumpId = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+        const purchaseDiscriminators = new Set(["102,6,61,18,1,218,235,234","194,171,28,70,104,77,91,47","225,247,80,30,213,179,132,136","56,252,116,8,158,223,205,95","184,23,238,97,103,197,211,61","7,5,29,196,245,23,101,80"]);
+        const pumpInstructions = transaction.message.compiledInstructions.filter(ix => transaction.message.staticAccountKeys[ix.programIdIndex]?.toBase58() === pumpId);
+        const tags = pumpInstructions.map(ix => Array.from(ix.data.slice(0,8)).join(","));
+        if (tags.some(tag => purchaseDiscriminators.has(tag))) throw new Error("The prepared transaction included a purchase despite your 0 SOL selection. No transaction was signed. Try again.");
+        if (!tags.some(tag => tag === "24,30,200,40,5,28,7,119" || tag === "214,144,76,236,95,139,49,180")) throw new Error("The prepared transaction did not contain a recognized Pump.fun create instruction. No transaction was signed.");
+      }
       transaction.sign([mintKeypair]);
       const signedTransaction = await signTransaction(transaction);
       const signature = await connection.sendRawTransaction(signedTransaction.serialize(), {
@@ -572,7 +581,7 @@ export default function Home() {
     launchEdited.current = true;
     setCoin({ name: "", ticker: "", description: "", characterId: null });
     setCoinDraftId(null); setTokenImage(null); setLaunchResult(null); setListingStatus("idle"); setNotice(""); setLaunchError("");
-    setName(""); setArchetype(""); setBio(""); setLook(""); setInitialBuySol("0.01");
+    setName(""); setArchetype(""); setBio(""); setLook(""); setInitialBuySol("0");
   };
   const characterBusy = savingCharacter || Boolean(avatarGeneratingId) || loadingCharacters;
   const avatarReady = assigned?.avatarStatus === "complete" && Boolean(assigned.avatarPath);
@@ -661,8 +670,8 @@ export default function Home() {
                   <div className="field full"><label htmlFor="coin-description">DESCRIPTION</label><textarea id="coin-description" value={coin.description} disabled={launching || Boolean(launchResult)} onChange={e=>editCoin({description:e.target.value})} placeholder="Describe the coin and your character’s world..."/></div>
                 </div>
                 <div className="field"><label>TOKEN IMAGE (OPTIONAL OVERRIDE)</label><label className="upload-field"><Upload size={16}/><span>{tokenImage ? tokenImage.name : avatarReady ? "Using generated character artwork · upload to replace" : "Uses your generated character artwork by default"}</span><input aria-label="Optional token image" type="file" accept="image/png,image/jpeg,image/webp" disabled={launching || Boolean(launchResult)} onChange={e=>{const f=e.target.files?.[0] || null;if(f&&(f.size>5*1024*1024||!["image/png","image/jpeg","image/webp"].includes(f.type))){setNotice("Choose a PNG, JPG or WebP image of at most 5 MB.");e.target.value="";return;}setTokenImage(f);}}/></label>{tokenImage && <button className="quiet-button" type="button" onClick={()=>setTokenImage(null)} disabled={launching || Boolean(launchResult)}>Use character artwork instead</button>}</div>
-                <div className="field"><label htmlFor="initial-buy">INITIAL BUY (SOL)</label><input id="initial-buy" type="number" min="0.0001" max="10" step="0.0001" value={initialBuySol} disabled={launching || Boolean(launchResult)} onChange={e=>setInitialBuySol(e.target.value)}/><small>Paid directly by your connected wallet. Review all transaction costs before signing.</small></div>
-                <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>Your wallet signs and pays for the coin launch and initial buy. Network and applicable platform fees are separate. Generating your character does not send a transaction.</p></div></div>
+                <div className="field"><label htmlFor="initial-buy">INITIAL BUY (SOL) · OPTIONAL</label><input id="initial-buy" type="number" min="0" max="10" step="0.0001" value={initialBuySol} disabled={launching || Boolean(launchResult)} onChange={e=>setInitialBuySol(e.target.value)}/><small>Leave at 0 SOL to launch without buying any tokens. Network fees and on-chain account deposits still apply.</small></div>
+                <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>Your wallet signs the coin creation transaction and pays network fees and required account deposits. Buying tokens is optional. Review the total in your wallet before signing.</p></div></div>
                 <div className="launch-submit-actions"><button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft || characterBusy || launching || !walletVerified || !assigned || !tokenReady || Boolean(launchResult)}>{savingCoinDraft ? "Saving…" : "Save draft"} <ArrowUpRight size={15}/></button>
                 <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || characterBusy || !walletVerified || !avatarReady || !tokenReady || Boolean(launchResult)}>{launching ? "Waiting for wallet / network…" : launchResult ? (launchResult.status === "confirmed" ? "Coin launched" : "Launch submitted") : "Launch coin on Pump.fun"} <ArrowUpRight size={15}/></button></div>
                 {launchError && <div role="alert" className="artwork-error"><b>Launch needs attention</b><p>{launchError}</p></div>}
