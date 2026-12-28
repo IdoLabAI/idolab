@@ -7,9 +7,9 @@ import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 
-type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; };
+type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; avatarUrl?: string; avatarStatus?: "not_started" | "generating" | "complete" | "failed"; avatarAttempts?: number; };
 type CoinDraft = { name: string; ticker: string; description: string; characterId: string | null; };
-type DbCharacter = { id: string; name: string; archetype: string; bio: string; look: string | null; style: string | null; };
+type DbCharacter = { id: string; name: string; archetype: string; bio: string; look: string | null; style: string | null; avatar_path: string | null; avatar_status: "not_started" | "generating" | "complete" | "failed"; avatar_attempts: number; };
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -25,8 +25,9 @@ const starterCharacters: Character[] = [
   { id: "demo-vex", name: "Vex", archetype: "Culture commentator", bio: "A sharp, irreverent observer connecting memes, technology and the stories shaping the online zeitgeist.", look: "Short charcoal hair, angular streetwear, subtle chrome accessories and a red statement detail.", style: "kairo", source: "demo" }
 ];
 
-function Avatar({ style, name, compact = false }: { style: Character["style"]; name: string; compact?: boolean }) {
-  return <div className={`vt-avatar ${style} ${compact ? "compact" : ""}`} aria-label={`${name} VTuber avatar`}>
+function Avatar({ style, name, compact = false, imageUrl }: { style: Character["style"]; name: string; compact?: boolean; imageUrl?: string }) {
+  return <div className={`vt-avatar ${style} ${compact ? "compact" : ""}`} aria-label={`${name} character avatar`}>
+    {imageUrl && <img className="avatar-generated-image" src={imageUrl} alt={`${name} generated character artwork`} loading="lazy" />}
     <div className="avatar-halo" />
     <div className="avatar-body"><div className="hoodie-neck" /><div className="hoodie" /><div className="neck" /><div className="face"><i className="brow left" /><i className="brow right" /><i className="eye left" /><i className="eye right" /><i className="nose" /><i className="mouth" /><i className="blush left" /><i className="blush right" /></div><div className="hair-back" /><div className="hair-fringe" /><div className="headphone left" /><div className="headphone right" /><div className="headphone-band" /></div>
     <div className="avatar-spark spark-a">✦</div><div className="avatar-spark spark-b">✧</div>
@@ -50,6 +51,8 @@ export default function Home() {
   const [loadingCharacters, setLoadingCharacters] = useState(false);
   const [coinDraftId, setCoinDraftId] = useState<string | null>(null);
   const [savingCoinDraft, setSavingCoinDraft] = useState(false);
+  const [savingCharacter, setSavingCharacter] = useState(false);
+  const [avatarGeneratingId, setAvatarGeneratingId] = useState<string | null>(null);
   const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this character to their audience.");
   const [generatedContent, setGeneratedContent] = useState("");
   const [generating, setGenerating] = useState(false);
@@ -75,13 +78,15 @@ export default function Home() {
     if (!supabase) return;
     setLoadingCharacters(true);
     let saved: Character[] = [];
-    const { data, error } = await supabase.from("characters").select("id,name,archetype,bio,look,style").eq("user_id", userId).order("created_at", { ascending: false });
+    const { data, error } = await supabase.from("characters").select("id,name,archetype,bio,look,style,avatar_path,avatar_status,avatar_attempts").eq("user_id", userId).order("created_at", { ascending: false });
     if (error) {
       setNotice(`Could not load saved characters: ${error.message}`);
     } else {
       saved = (data as DbCharacter[]).map(row => ({
         id: row.id, name: row.name, archetype: row.archetype, bio: row.bio,
-        look: row.look || "", style: row.style === "mira" || row.style === "kairo" ? row.style : "custom", source: "database"
+        look: row.look || "", style: row.style === "mira" || row.style === "kairo" ? row.style : "custom", source: "database",
+        avatarUrl: row.avatar_path ? supabase.storage.from("token-assets").getPublicUrl(row.avatar_path).data.publicUrl : undefined,
+        avatarStatus: row.avatar_status || "not_started", avatarAttempts: row.avatar_attempts || 0,
       }));
       setCharacters([...starterCharacters, ...saved]);
       setSelectedId(saved[0]?.id || "demo-mira");
@@ -143,20 +148,47 @@ export default function Home() {
     }
   }, [publicKey?.toBase58(), userId]);
 
+  const generateInitialAvatar = async (characterId: string) => {
+    if (!supabase) return false;
+    setAvatarGeneratingId(characterId);
+    setNotice("Generating the free initial character artwork…");
+    const { data, error } = await supabase.functions.invoke("generate-initial-avatar", { body: { character_id: characterId } });
+    setAvatarGeneratingId(null);
+    if (error || data?.error) {
+      const { data: current } = await supabase.from("characters").select("avatar_status,avatar_attempts,avatar_path").eq("id", characterId).single();
+      setCharacters(prev => prev.map(c => c.id === characterId ? {
+        ...c,
+        avatarStatus: current?.avatar_status || data?.status || "failed",
+        avatarAttempts: current?.avatar_attempts ?? c.avatarAttempts ?? 0,
+        avatarUrl: current?.avatar_path ? supabase.storage.from("token-assets").getPublicUrl(current.avatar_path).data.publicUrl : c.avatarUrl,
+      } : c));
+      setNotice(data?.message || error?.message || "Avatar generation failed. Your character is saved; retry is available if a free attempt remains.");
+      return false;
+    }
+    const avatarUrl = data.avatar_url || (data.avatar_path ? supabase.storage.from("token-assets").getPublicUrl(data.avatar_path).data.publicUrl : undefined);
+    setCharacters(prev => prev.map(c => c.id === characterId ? {
+      ...c, avatarUrl, avatarStatus: "complete", avatarAttempts: data.attempts_used ?? c.avatarAttempts ?? 1,
+    } : c));
+    setNotice("Character artwork generated and saved. IDOLAB covered your first avatar.");
+    return true;
+  };
+
   const saveCharacter = async () => {
     if (!name.trim() || !bio.trim()) { setNotice("Add a character name and personality before saving."); return; }
     if (!publicKey) { setNotice("Connect your Solana wallet to save this persona."); return; }
     if (supabase && !userId) { setNotice(walletAuthBusy ? "Verifying your wallet…" : "Connect your wallet to continue."); return; }
     const values = { name: name.trim(), archetype, bio: bio.trim(), look: look.trim(), style: "custom" };
     if (supabase) {
-      const { data, error } = await supabase.from("characters").insert({ ...values, user_id: userId }).select("id,name,archetype,bio,look,style").single();
-      if (error) { setNotice(`Character wasn't saved: ${error.message}`); return; }
+      setSavingCharacter(true);
+      const { data, error } = await supabase.from("characters").insert({ ...values, user_id: userId }).select("id,name,archetype,bio,look,style,avatar_path,avatar_status,avatar_attempts").single();
+      if (error) { setSavingCharacter(false); setNotice(`Character wasn't saved: ${error.message}`); return; }
       const row = data as DbCharacter;
-      const item: Character = { id: row.id, name: row.name, archetype: row.archetype, bio: row.bio, look: row.look || "", style: "custom", source: "database" };
+      const item: Character = { id: row.id, name: row.name, archetype: row.archetype, bio: row.bio, look: row.look || "", style: "custom", source: "database", avatarStatus: row.avatar_status, avatarAttempts: row.avatar_attempts };
       setCharacters(prev => [...prev, item]);
       setSelectedId(item.id);
       setCoin(prev => ({ ...prev, characterId: item.id }));
-      setNotice("Persona saved and linked to your connected Solana wallet.");
+      await generateInitialAvatar(item.id);
+      setSavingCharacter(false);
     } else {
       const item: Character = { id: `local-${Date.now()}`, ...values, style: "custom", source: "demo" };
       setCharacters(prev => [...prev, item]);
@@ -361,13 +393,13 @@ export default function Home() {
           <div className="page-heading studio-hero"><div className="studio-hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> IDOLAB / CHARACTER STUDIO</div><h1>Make them <em>impossible to ignore.</em></h1><p>Build a digital personality, shape its voice and turn its audience into an on-chain community.</p><div className="hero-proof"><span><i/> PERSONA BUILDER</span><span>01 — 03 / STUDIO</span></div></div><div className="studio-hero-aside"><div className="hero-aside-label">THE CHARACTER ECONOMY</div><strong>Character first.<br/><em>Token when ready.</em></strong><span>One workspace for identity, content and launch.</span><div className="hero-orbit"><b>i</b><i/><i/><i/></div></div></div>
           <div className="studio-layout">
             <div className="panel character-list-panel"><div className="panel-heading"><div><h2>Your characters</h2><p>{loadingCharacters ? "Loading your saved cast…" : `${characters.length} profiles · demo personas included`}</p></div><span className="count-badge">{characters.length} <small>CAST</small></span></div>
-              <div className="character-list">{characters.map(c=><button key={c.id} className={selectedId === c.id ? "character-row chosen" : "character-row"} onClick={() => setSelectedId(c.id)}><Avatar style={c.style} name={c.name} compact/><div className="character-info"><b>{c.name}</b><small>{c.archetype}{c.source === "database" ? " · SAVED" : " · SAMPLE"}</small></div><ChevronRight size={16}/></button>)}</div>
+              <div className="character-list">{characters.map(c=><button key={c.id} className={selectedId === c.id ? "character-row chosen" : "character-row"} onClick={() => setSelectedId(c.id)}><Avatar style={c.style} name={c.name} compact imageUrl={c.avatarUrl}/><div className="character-info"><b>{c.name}</b><small>{c.archetype}{c.source === "database" ? " · SAVED" : " · SAMPLE"}</small></div><ChevronRight size={16}/></button>)}</div>
               <div className="panel-footnote"><ShieldCheck size={14}/> {supabase ? "Your personas are linked to your connected Solana wallet." : "Connect Supabase to save and sync characters across devices."}</div>
             </div>
             <div className="panel character-detail"><div className="detail-top"><div><div className="eyebrow">VIRTUAL TALENT PROFILE</div><h2>{selected?.name || "Select a character"}</h2></div><span className="draft-tag"><span/> {selected?.source === "database" ? "SAVED PROFILE" : "SAMPLE CONCEPT"}</span></div>
-              <div className="character-stage"><div className="stage-topline"><span><Radio size={12}/> CHARACTER PREVIEW</span><span>PERSONA PREVIEW</span></div><Avatar style={selected?.style || "custom"} name={selected?.name || "IDOL"}/><div className="stage-bottom"><div><span>PERSONA TYPE</span><b>{selected?.archetype}</b></div><div className="stage-controls"><span><Mic2 size={14}/></span><span><Headphones size={14}/></span><span><Heart size={14}/></span></div></div></div>
+              <div className="character-stage"><div className="stage-topline"><span><Radio size={12}/> CHARACTER PREVIEW</span><span>PERSONA PREVIEW</span></div><Avatar style={selected?.style || "custom"} name={selected?.name || "IDOL"} imageUrl={selected?.avatarUrl}/><div className="stage-bottom"><div><span>PERSONA TYPE</span><b>{selected?.archetype}</b></div><div className="stage-controls"><span><Mic2 size={14}/></span><span><Headphones size={14}/></span><span><Heart size={14}/></span></div></div></div>
               <div className="profile-copy"><label>PERSONALITY</label><p>{selected?.bio}</p><label>VISUAL DESIGN</label><p>{selected?.look || "Custom avatar concept. Add a visual direction to define the look."}</p></div>
-              <div className="detail-actions"><button className="secondary-button" disabled={selected?.source !== "database"} onClick={() => {if(selected?.source === "database"){setCoin(p=>({...p,characterId:selected.id}));go("launch");}}}>{selected?.source === "database" ? "Use for my coin" : "Save character to use for a coin"} <ArrowUpRight size={15}/></button><button className="quiet-button" onClick={() => setNotice("AI artwork, voice and motion generation unlock after creator-fee funding and provider billing are connected.")}><WandSparkles size={15}/> Generate assets <LockKeyhole size={13}/></button></div>
+              <div className="detail-actions">{selected?.source === "database" && selected.avatarStatus !== "complete" && <button className="quiet-button" disabled={avatarGeneratingId === selected.id || (selected.avatarStatus === "failed" && (selected.avatarAttempts || 0) >= 2)} onClick={() => void generateInitialAvatar(selected.id)}><WandSparkles size={15}/> {avatarGeneratingId === selected.id || selected.avatarStatus === "generating" ? "Generating avatar…" : selected.avatarStatus === "failed" ? "Retry free avatar" : "Generate free avatar"}</button>}<button className="secondary-button" disabled={selected?.source !== "database"} onClick={() => {if(selected?.source === "database"){setCoin(p=>({...p,characterId:selected.id}));go("launch");}}}>{selected?.source === "database" ? "Use for my coin" : "Save character to use for a coin"} <ArrowUpRight size={15}/></button><button className="quiet-button" onClick={() => setNotice("Your initial avatar is covered by IDOLAB. Additional artwork variations and content generation use this character’s available balance.")}><WandSparkles size={15}/> Generate assets <LockKeyhole size={13}/></button></div>
               <div className="generation-panel">
                 <div className="eyebrow">CHARACTER CONTENT</div>
                 <h3>Generate a post</h3>
@@ -383,7 +415,7 @@ export default function Home() {
           </div>
           <div className="panel create-panel"><div className="panel-heading"><div><div className="eyebrow">CASTING CALL</div><h2>Create a character</h2><p>Set the identity, niche, personality and visual direction.</p></div><div className="create-icon"><Plus size={18}/></div></div>
             <div className="form-grid"><div className="field"><label>STAGE NAME</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. NOVA"/></div><div className="field"><label>CHARACTER TYPE</label><select value={archetype} onChange={e=>setArchetype(e.target.value)}><option>Streamer</option><option>Digital host</option><option>Music creator</option><option>Digital artist</option><option>Gaming creator</option><option>Community personality</option></select></div><div className="field full"><label>PERSONALITY / CHANNEL BIO</label><textarea value={bio} onChange={e=>setBio(e.target.value)} placeholder="What's their vibe? What do they stream, talk about or create? What makes viewers come back?"/></div><div className="field full"><label>APPEARANCE / SIGNATURE STYLE</label><input value={look} onChange={e=>setLook(e.target.value)} placeholder="Hair, outfit, accessories, palette, visual references..."/></div></div>
-            <div className="form-footer"><span>{supabase ? "Connect your wallet to save this persona permanently." : "Connect your wallet to save and link this persona."}</span><button className="primary-button" onClick={saveCharacter}>Save character <ArrowUpRight size={15}/></button></div>
+            <div className="form-footer"><span>{supabase ? "Connect your wallet to save this persona permanently." : "Connect your wallet to save and link this persona."}</span><button className="primary-button" onClick={saveCharacter} disabled={savingCharacter || walletAuthBusy || !userId}>{savingCharacter ? "Saving & creating artwork…" : "Save & create free avatar"} <ArrowUpRight size={15}/></button></div>
           </div>
           <div className="workflow-strip"><div><Clapperboard size={17}/><span><b>Character</b><small>Define the persona</small></span></div><ChevronRight size={15}/><div><Video size={17}/><span><b>Content</b><small>Generate character content</small></span></div><ChevronRight size={15}/><div><Coins size={17}/><span><b>Coin</b><small>Launch on Solana</small></span></div></div>
         </>}
@@ -400,7 +432,7 @@ export default function Home() {
             <button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft}>{savingCoinDraft ? "Saving…" : "Save launch draft"} <ArrowUpRight size={15}/></button>
             <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || walletAuthBusy || !userId || !publicKey || !tokenImage}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
             {launchResult && <div className="launch-result"><b>Launch confirmed</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a></div>}</div>
-            <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">TOKEN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>CHARACTER</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
+            <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">TOKEN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact imageUrl={assigned.avatarUrl}/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>CHARACTER</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
             <div className="panel checklist"><h3>Launch readiness</h3><div><Check size={15}/> Character selected</div><div><Check size={15}/> Token identity prepared</div><div className={publicKey ? "" : "pending-check"}>{publicKey ? <Check size={15}/> : <LockKeyhole size={15}/>} {publicKey ? "Wallet connected" : "Connect wallet"}</div><div><Check size={15}/> PumpPortal local launch flow ready</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div></div></div>
         </>}
         {section === "economy" && <>
