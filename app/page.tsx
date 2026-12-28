@@ -44,7 +44,7 @@ function Avatar({ style, name, compact = false, imageUrl }: { style: Character["
 }
 
 export default function Home() {
-  const [section, setSection] = useState("launch");
+  const [section, setSection] = useState("explore");
   const [profileMint, setProfileMint] = useState<string | null>(null);
   const [directoryVersion, setDirectoryVersion] = useState(0);
   const [listingStatus, setListingStatus] = useState<"idle"|"checking"|"listed"|"pending">("idle");
