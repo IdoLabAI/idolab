@@ -39,12 +39,22 @@ Deno.serve(async (req: Request) => {
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const symbol = typeof body.symbol === "string" ? body.symbol.trim().toUpperCase() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
-  if (!imagePath.startsWith(`${userId}/`) || !/^[A-Za-z0-9._-]+\.(png|jpg|jpeg|webp)$/i.test(imagePath.slice(userId.length + 1))) {
-    return json({ error: "invalid_image_path" }, 400);
+  const relativePath = imagePath.startsWith(`${userId}/`) ? imagePath.slice(userId.length + 1) : "";
+  const isDirectUpload = /^[A-Za-z0-9._-]+\.(png|jpg|jpeg|webp)$/i.test(relativePath);
+  const isCharacterAvatar = /^avatars\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:-provided)?\.(png|jpg|jpeg|webp)$/i.test(relativePath);
+  if (!isDirectUpload && !isCharacterAvatar) {
+    return json({ error: "invalid_image_path", message: "Select token artwork owned by your connected wallet." }, 400);
   }
-  if (!name || !/^[A-Z0-9]{1,10}$/.test(symbol) || description.length > 1000) return json({ error: "invalid_token_metadata" }, 400);
+  if (!name || !/^[A-Z0-9]{1,10}$/.test(symbol) || description.length > 1000) return json({ error: "invalid_token_metadata", message: "Enter a token name, valid ticker, and description of at most 1000 characters." }, 400);
 
   const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
+  // Nested character artwork is accepted only if it is the verified, completed avatar of a character owned by this wallet.
+  if (isCharacterAvatar) {
+    const { data: character, error: lookupError } = await admin.from("characters").select("id")
+      .eq("user_id", userId).eq("avatar_path", imagePath).eq("avatar_status", "complete").limit(1).maybeSingle();
+    if (lookupError) return json({ error: "avatar_lookup_failed", message: "Could not check the character artwork. Please retry." }, 503);
+    if (!character) return json({ error: "avatar_not_owned", message: "The selected character artwork is not an owned, completed avatar." }, 403);
+  }
   const downloaded = await admin.storage.from("token-assets").download(imagePath);
   if (downloaded.error || !downloaded.data) return json({ error: "image_not_found" }, 404);
 

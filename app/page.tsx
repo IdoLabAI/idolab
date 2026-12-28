@@ -82,6 +82,7 @@ export default function Home() {
   const [tokenImage, setTokenImage] = useState<File | null>(null);
   const [initialBuySol, setInitialBuySol] = useState("0.01");
   const [launching, setLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState("");
   const [launchResult, setLaunchResult] = useState<{ mint: string; signature: string; status: "submitted" | "confirmed" } | null>(null);
   const wallet = useWallet();
   const { publicKey, signTransaction } = wallet;
@@ -414,7 +415,7 @@ export default function Home() {
     const buyAmount = Number(initialBuySol);
     if (!Number.isFinite(buyAmount) || buyAmount < 0.0001 || buyAmount > 10) { setNotice("Initial buy must be between 0.0001 and 10 SOL."); return; }
 
-    setLaunching(true); setNotice(""); setLaunchResult(null); setListingStatus("idle");
+    setLaunching(true); setNotice(""); setLaunchError(""); setLaunchResult(null); setListingStatus("idle");
     const mintKeypair = Keypair.generate();
     const mint = mintKeypair.publicKey.toBase58();
     let draftId: string | null = null;
@@ -437,7 +438,9 @@ export default function Home() {
         },
       });
       if (pinned.error || pinned.data?.error || !pinned.data?.metadata_uri) {
-        throw new Error(pinned.data?.message || pinned.data?.error || pinned.error?.message || "Could not pin token metadata to IPFS. Configure PINATA_JWT.");
+        let details = pinned.data;
+        try { const response=(pinned.error as {context?:Response}|null)?.context; if(response)details=await response.clone().json(); } catch {}
+        throw new Error(details?.message || details?.error || pinned.error?.message || "Could not pin token metadata to IPFS. Configure PINATA_JWT.");
       }
       const metadataUri = pinned.data.metadata_uri;
 
@@ -497,7 +500,7 @@ export default function Home() {
 
       const confirmation = await connection.confirmTransaction(signature, "confirmed");
       if (confirmation.value.err) {
-        setNotice(`Transaction submitted but not confirmed. Check the signature before retrying: ${signature}`);
+        const message=`Transaction submitted but not confirmed. Check the signature before retrying: ${signature}`;setNotice(message);setLaunchError(message);
         return;
       }
 
@@ -517,9 +520,10 @@ export default function Home() {
       if (draftId && !submittedSignature) {
         await supabase.from("coin_drafts").update({ status: "draft", updated_at: new Date().toISOString() }).eq("id", draftId).eq("user_id", userId);
       }
-      setNotice(submittedSignature
+      const message=submittedSignature
         ? `Transaction submitted; confirmation is still pending. Check Solscan: ${submittedSignature}`
-        : error instanceof Error ? error.message : "Token launch failed. No success was recorded.");
+        : error instanceof Error ? error.message : "Token launch failed. No success was recorded.";
+      setNotice(message);setLaunchError(message);
     } finally {
       setLaunching(false);
     }
@@ -567,7 +571,7 @@ export default function Home() {
   const startNewCoin = () => {
     launchEdited.current = true;
     setCoin({ name: "", ticker: "", description: "", characterId: null });
-    setCoinDraftId(null); setTokenImage(null); setLaunchResult(null); setListingStatus("idle"); setNotice("");
+    setCoinDraftId(null); setTokenImage(null); setLaunchResult(null); setListingStatus("idle"); setNotice(""); setLaunchError("");
     setName(""); setArchetype(""); setBio(""); setLook(""); setInitialBuySol("0.01");
   };
   const characterBusy = savingCharacter || Boolean(avatarGeneratingId) || loadingCharacters;
@@ -661,6 +665,7 @@ export default function Home() {
                 <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>Your wallet signs and pays for the coin launch and initial buy. Network and applicable platform fees are separate. Generating your character does not send a transaction.</p></div></div>
                 <div className="launch-submit-actions"><button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft || characterBusy || launching || !walletVerified || !assigned || !tokenReady || Boolean(launchResult)}>{savingCoinDraft ? "Saving…" : "Save draft"} <ArrowUpRight size={15}/></button>
                 <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || characterBusy || !walletVerified || !avatarReady || !tokenReady || Boolean(launchResult)}>{launching ? "Waiting for wallet / network…" : launchResult ? (launchResult.status === "confirmed" ? "Coin launched" : "Launch submitted") : "Launch coin on Pump.fun"} <ArrowUpRight size={15}/></button></div>
+                {launchError && <div role="alert" className="artwork-error"><b>Launch needs attention</b><p>{launchError}</p></div>}
                 {!launchResult && <p className="launch-status">{!walletVerified ? "Connect and verify your wallet to create and launch." : !avatarReady ? "Generate your character’s artwork before launching." : !tokenReady ? "Enter a coin name and ticker to continue." : "Ready to review the wallet transaction."}</p>}
                 {launchResult && <div className="launch-result"><b>{launchResult.status === "confirmed" ? "Launch confirmed" : "Launch submitted · awaiting confirmation"}</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a>{launchResult.status === "confirmed" && <button className="primary-button" onClick={()=>{if(assigned)setSelectedId(assigned.id);go("studio");}}>Open character studio <ArrowUpRight size={15}/></button>}{launchResult.status === "confirmed" && (listingStatus === "listed" ? <button className="secondary-button" onClick={()=>openCoinProfile(launchResult.mint)}>View public coin profile <Compass size={15}/></button> : <button className="secondary-button" disabled={!coinDraftId || listingStatus==="checking"} onClick={()=>{if(coinDraftId)void publishListing(coinDraftId,launchResult.mint,launchResult.signature);}}>{listingStatus==="checking"?"Verifying public listing…":"Retry public listing"} <Compass size={15}/></button>)}</div>}
               </section>
