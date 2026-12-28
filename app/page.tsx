@@ -6,6 +6,8 @@ import { Orbit, Sparkles, Coins, Wallet, Plus, ArrowUpRight, ChevronRight, UserR
 import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
+import Explore from "./explore";
+import { Compass } from "lucide-react";
 
 type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; avatarUrl?: string; avatarPath?: string; avatarStatus?: "not_started" | "generating" | "complete" | "failed"; avatarAttempts?: number; avatarError?: string; };
 type CoinDraft = { name: string; ticker: string; description: string; characterId: string | null; };
@@ -43,6 +45,12 @@ function Avatar({ style, name, compact = false, imageUrl }: { style: Character["
 
 export default function Home() {
   const [section, setSection] = useState("launch");
+  const [profileMint, setProfileMint] = useState<string | null>(null);
+  const [directoryVersion, setDirectoryVersion] = useState(0);
+  const [listingStatus, setListingStatus] = useState<"idle"|"checking"|"listed"|"pending">("idle");
+  const [postDraftId, setPostDraftId] = useState<string|null>(null);
+  const [publishingPost, setPublishingPost] = useState(false);
+  const [publishedMint, setPublishedMint] = useState<string|null>(null);
   const [characters, setCharacters] = useState<Character[]>(starterCharacters);
   const [selectedId, setSelectedId] = useState("demo-mira");
   const [name, setName] = useState("");
@@ -89,11 +97,33 @@ export default function Home() {
   const ownedCharacters = visibleCharacters.filter(c => c.source === "database");
   const assigned = ownedCharacters.find(c => c.id === coin.characterId);
   const nav = [
+    { id: "explore", label: "Explore coins", icon: Compass },
     { id: "launch", label: "Create coin", icon: Coins },
     { id: "studio", label: "Character studio", icon: UserRound },
     { id: "economy", label: "Character economy", icon: CircleDollarSign }
   ];
 
+  // Support shareable public coin URLs without requiring a wallet.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mint = params.get("coin");
+    if (mint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {setProfileMint(mint);setSection("explore");}
+    else if (params.has("explore")) setSection("explore");
+  }, []);
+  // Recover verified listings from confirmed/submitted receipts if the owner left before publication.
+  useEffect(() => {
+    if (!supabase || !walletVerified || !userId) return;
+    const client = supabase;
+    let active = true;
+    const sync = async () => {
+      try {
+        const {data,error} = await client.functions.invoke("publish-directory",{body:{action:"sync"}});
+        if(active && !error && Array.isArray(data?.listed) && data.listed.length) setDirectoryVersion(v=>v+1);
+      } catch { /* A failed read can retry when reconnecting or after a launch. */ }
+    };
+    void sync();
+    return () => {active=false;};
+  }, [walletVerified,userId]);
   // Fetch wallet-owned profiles only after the current wallet signs a verification message.
   useEffect(() => {
     if (!supabase) return;
@@ -216,7 +246,7 @@ export default function Home() {
   }, [section, walletVerified, userId, selected?.id, selected?.source, selected?.avatarStatus, launchResult?.status, contentAccessRetry]);
 
   useEffect(() => {
-    setGeneratedContent("");
+    setGeneratedContent(""); setPostDraftId(null); setPublishedMint(null);
     setGenerationPrompt("Write a short, engaging social post introducing this character to their audience.");
   }, [userId, selected?.id]);
 
@@ -310,7 +340,7 @@ export default function Home() {
     if (!generationPrompt.trim()) { setNotice("Enter a content brief first."); return; }
     if (generating) return;
     const contentKey = activeContentRef.current;
-    setGenerating(true); setGeneratedContent(""); setNotice("");
+    setGenerating(true); setGeneratedContent(""); setPostDraftId(null); setPublishedMint(null); setNotice("");
     const { data, error } = await supabase.functions.invoke("generate-content", {
       body: { prompt: generationPrompt.trim(), character_id: selected.id, job_type: "text" },
       headers: { "Idempotency-Key": crypto.randomUUID() },
@@ -329,8 +359,42 @@ export default function Home() {
       setNotice(details?.message || error?.message || details?.error || "Content generation is unavailable.");
       return;
     }
-    setGeneratedContent(data.output || "");
+    setGeneratedContent(data.output || ""); setPostDraftId(typeof data.post_draft_id === "string" ? data.post_draft_id : null);
     setNotice(`Content generated. Creator account charged $ ${Number(data.charged_usd || 0).toFixed(6)}.`);
+  };
+
+  const publishCharacterPost = async () => {
+    if (!supabase || !walletVerified || !postDraftId || publishingPost || publishedMint) return;
+    const contentKey = activeContentRef.current;
+    setPublishingPost(true);
+    try {
+      const {data,error} = await supabase.functions.invoke("publish-directory",{body:{action:"publish_post",post_id:postDraftId}});
+      if(activeContentRef.current!==contentKey)return;
+      if(error||data?.status!=="published"){
+        let message=data?.message;
+        try{const response=(error as {context?:Response}|null)?.context;if(response)message=(await response.clone().json())?.message||message;}catch{}
+        setNotice(message||"The post wasn't published. Retry after the coin is listed.");
+        return;
+      }
+      setPublishedMint(data.mint);setDirectoryVersion(v=>v+1);setNotice("Post published to the character’s public coin profile.");
+    }catch{if(activeContentRef.current===contentKey)setNotice("Couldn't publish the post. Please try again.");}
+    finally{setPublishingPost(false);}
+  };
+  const publishListing = async (draftId: string, mint: string, signature: string) => {
+    if (!supabase || !walletVerified) return false;
+    setListingStatus("checking");
+    try {
+      const {data,error} = await supabase.functions.invoke("publish-directory",{body:{action:"publish",draft_id:draftId,mint,signature}});
+      if(error||data?.status!=="listed"){
+        let message=data?.message;
+        try{const response=(error as {context?:Response}|null)?.context;if(response)message=(await response.clone().json())?.message||message;}catch{}
+        setNotice(message||"Launch confirmed. Directory verification is pending; retry the listing, not the launch.");
+        setListingStatus("pending");return false;
+      }
+      setListingStatus("listed");setDirectoryVersion(v=>v+1);
+      setNotice("Token launch confirmed and listed in Explore.");
+      return true;
+    }catch{setListingStatus("pending");setNotice("Launch confirmed. Directory verification is pending; retry the listing, not the launch.");return false;}
   };
 
   const launchToken = async () => {
@@ -350,7 +414,7 @@ export default function Home() {
     const buyAmount = Number(initialBuySol);
     if (!Number.isFinite(buyAmount) || buyAmount < 0.0001 || buyAmount > 10) { setNotice("Initial buy must be between 0.0001 and 10 SOL."); return; }
 
-    setLaunching(true); setNotice(""); setLaunchResult(null);
+    setLaunching(true); setNotice(""); setLaunchResult(null); setListingStatus("idle");
     const mintKeypair = Keypair.generate();
     const mint = mintKeypair.publicKey.toBase58();
     let draftId: string | null = null;
@@ -447,11 +511,8 @@ export default function Home() {
       }).eq("id", draftId).eq("user_id", userId);
       setLaunchResult({ mint, signature, status: "confirmed" });
       setSelectedId(assigned.id);
-      if (saved.error) {
-        setNotice(`Token confirmed, but the launch receipt could not be saved: ${saved.error.message}`);
-      } else {
-        setNotice("Token launch confirmed on Solana. Your connected wallet paid the transaction.");
-      }
+      if (saved.error) setNotice("Token confirmed; verifying and recovering the public listing.");
+      if (draftId) await publishListing(draftId,mint,signature);
     } catch (error) {
       if (draftId && !submittedSignature) {
         await supabase.from("coin_drafts").update({ status: "draft", updated_at: new Date().toISOString() }).eq("id", draftId).eq("user_id", userId);
@@ -486,7 +547,19 @@ export default function Home() {
     setCoinDraftId(result.data.id);
     setNotice(`Launch draft saved to your account. No token transaction has been sent.`);
   };
-  const go = (id: string) => { setSection(id); setNotice(""); setMobileOpen(false); if (id === "economy") void loadCreatorBalance(); window.scrollTo({ top: 0, behavior: "auto" }); };
+  const go = (id: string) => {
+    setSection(id); setNotice(""); setMobileOpen(false); setProfileMint(null);
+    const url=new URL(window.location.href);url.searchParams.delete("coin");
+    if(id==="explore")url.searchParams.set("explore","1");else url.searchParams.delete("explore");
+    window.history.replaceState(null,"",url);
+    if(id==="economy") void loadCreatorBalance();
+    window.scrollTo({top:0,behavior:"auto"});
+  };
+  const openCoinProfile = (mint: string) => {
+    setProfileMint(mint);setSection("explore");setNotice("");setMobileOpen(false);
+    const url=new URL(window.location.href);url.searchParams.delete("explore");url.searchParams.set("coin",mint);
+    window.history.replaceState(null,"",url);window.scrollTo({top:0,behavior:"auto"});
+  };
   const editCoin = (patch: Partial<CoinDraft>) => {
     launchEdited.current = true;
     setCoin(prev => ({ ...prev, ...patch }));
@@ -494,7 +567,7 @@ export default function Home() {
   const startNewCoin = () => {
     launchEdited.current = true;
     setCoin({ name: "", ticker: "", description: "", characterId: null });
-    setCoinDraftId(null); setTokenImage(null); setLaunchResult(null); setNotice("");
+    setCoinDraftId(null); setTokenImage(null); setLaunchResult(null); setListingStatus("idle"); setNotice("");
     setName(""); setArchetype(""); setBio(""); setLook(""); setInitialBuySol("0.01");
   };
   const characterBusy = savingCharacter || Boolean(avatarGeneratingId) || loadingCharacters;
@@ -521,6 +594,7 @@ export default function Home() {
 
       <div className="content">
         {notice && <div className="notice"><Check size={16}/><span>{notice}</span><button onClick={() => setNotice("")}>×</button></div>}
+        {section === "explore" && <Explore client={supabase} mint={profileMint} onOpen={openCoinProfile} onBack={()=>go("explore")} onCreate={()=>go("launch")} revision={directoryVersion}/>}
         {section === "studio" && <>
           <div className="page-heading studio-hero"><div className="studio-hero-copy"><div className="eyebrow"><span className="eyebrow-dot"/> IDOLAB / CHARACTER STUDIO</div><h1>Make them <em>impossible to ignore.</em></h1><p>Build a digital personality, shape its voice and turn its audience into an on-chain community.</p><div className="hero-proof"><span><i/> PERSONA BUILDER</span><span>01 — 03 / STUDIO</span></div></div><div className="studio-hero-aside"><div className="hero-aside-label">THE CHARACTER ECONOMY</div><strong>Character first.<br/><em>Token when ready.</em></strong><span>One workspace for identity, content and launch.</span><div className="hero-orbit"><b>i</b><i/><i/><i/></div></div></div>
           <div className="studio-layout">
@@ -541,14 +615,14 @@ export default function Home() {
                 <button className="primary-button" onClick={generateContent} disabled={generating || !canGenerateContent}>
                   {generating ? "Generating…" : "Generate content"} <WandSparkles size={15}/>
                 </button>
-                {generatedContent && <div className="generated-output"><label>GENERATED CONTENT</label><p>{generatedContent}</p><button className="quiet-button" onClick={() => { void navigator.clipboard.writeText(generatedContent); setNotice("Generated content copied."); }}>Copy content</button></div>}
+                {generatedContent && <div className="generated-output"><label>GENERATED CONTENT</label><p>{generatedContent}</p><button className="quiet-button" onClick={() => { void navigator.clipboard.writeText(generatedContent); setNotice("Generated content copied."); }}>Copy content</button>{postDraftId && !publishedMint && <button className="primary-button" disabled={publishingPost} onClick={()=>void publishCharacterPost()}>{publishingPost?"Publishing…":"Publish to public profile"} <ArrowUpRight size={14}/></button>}{publishedMint && <button className="secondary-button" onClick={()=>openCoinProfile(publishedMint)}>View published post <ArrowUpRight size={14}/></button>}</div>}
               </div>}
             </div>
           </div>
           <div className="studio-launch-cta panel"><div><h2>Make a character of your own.</h2><p>Create the identity and its coin in one launch.</p></div><button className="primary-button" onClick={() => go("launch")}>Create coin <ArrowUpRight size={15}/></button></div>
         </>}
         {section === "launch" && <>
-          <div className="page-heading launch-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/> SOLANA · PUMP.FUN</div><h1>Create your <em>character &amp; coin.</em></h1><p>Design the character, generate its free first portrait, and launch its coin — without leaving this page.</p></div>{(coinDraftId || launchResult) && <button className="secondary-button" disabled={characterBusy || launching} onClick={startNewCoin}><Plus size={15}/> New coin</button>}</div>
+          <div className="page-heading launch-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/> SOLANA · PUMP.FUN</div><h1>Create your <em>character &amp; coin.</em></h1><p>Design the character, generate its free first portrait, and launch its coin with a public profile — without leaving this page.</p></div>{(coinDraftId || launchResult) && <button className="secondary-button" disabled={characterBusy || launching} onClick={startNewCoin}><Plus size={15}/> New coin</button>}</div>
           <div className="launch-layout unified-launch">
             <div className="launch-main">
               <section className="panel launch-form character-form">
@@ -588,7 +662,7 @@ export default function Home() {
                 <div className="launch-submit-actions"><button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft || characterBusy || launching || !walletVerified || !assigned || !tokenReady || Boolean(launchResult)}>{savingCoinDraft ? "Saving…" : "Save draft"} <ArrowUpRight size={15}/></button>
                 <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || characterBusy || !walletVerified || !avatarReady || !tokenReady || Boolean(launchResult)}>{launching ? "Waiting for wallet / network…" : launchResult ? (launchResult.status === "confirmed" ? "Coin launched" : "Launch submitted") : "Launch coin on Pump.fun"} <ArrowUpRight size={15}/></button></div>
                 {!launchResult && <p className="launch-status">{!walletVerified ? "Connect and verify your wallet to create and launch." : !avatarReady ? "Generate your character’s artwork before launching." : !tokenReady ? "Enter a coin name and ticker to continue." : "Ready to review the wallet transaction."}</p>}
-                {launchResult && <div className="launch-result"><b>{launchResult.status === "confirmed" ? "Launch confirmed" : "Launch submitted · awaiting confirmation"}</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a>{launchResult.status === "confirmed" && <button className="primary-button" onClick={()=>{if(assigned)setSelectedId(assigned.id);go("studio");}}>Open character studio <ArrowUpRight size={15}/></button>}</div>}
+                {launchResult && <div className="launch-result"><b>{launchResult.status === "confirmed" ? "Launch confirmed" : "Launch submitted · awaiting confirmation"}</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a>{launchResult.status === "confirmed" && <button className="primary-button" onClick={()=>{if(assigned)setSelectedId(assigned.id);go("studio");}}>Open character studio <ArrowUpRight size={15}/></button>}{launchResult.status === "confirmed" && (listingStatus === "listed" ? <button className="secondary-button" onClick={()=>openCoinProfile(launchResult.mint)}>View public coin profile <Compass size={15}/></button> : <button className="secondary-button" disabled={!coinDraftId || listingStatus==="checking"} onClick={()=>{if(coinDraftId)void publishListing(coinDraftId,launchResult.mint,launchResult.signature);}}>{listingStatus==="checking"?"Verifying public listing…":"Retry public listing"} <Compass size={15}/></button>)}</div>}
               </section>
             </div>
             <aside className="launch-side unified-launch-side">

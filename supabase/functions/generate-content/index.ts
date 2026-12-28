@@ -250,7 +250,11 @@ Deno.serve(async (req: Request) => {
       await admin.rpc("release_ai_generation", { p_reservation_id: reservationId, p_failure_reason: "settlement_failed" });
       return json({ error: "usage_settlement_failed", message: "The result was not delivered because billing settlement failed. Reserved funds were released where possible." }, 500);
     }
-    return json({ output, usage: { input_tokens: inputTokens, output_tokens: outputTokens }, charged_usd: actualCost, reservation_id: reservationId });
+    // Keep the exact generated text private until its owner explicitly publishes it.
+    const postDraft = await admin.from("character_post_drafts").insert({
+      id: reservationId, owner_user_id: userId, character_id: characterId, mint: verifiedMint, body: output.slice(0,6000),
+    });
+    return json({ output, usage: { input_tokens: inputTokens, output_tokens: outputTokens }, charged_usd: actualCost, reservation_id: reservationId, post_draft_id: postDraft.error ? null : reservationId });
   } catch {
     await admin.rpc("release_ai_generation", { p_reservation_id: reservationId, p_failure_reason: "provider_request_exception" });
     return json({ error: "generation_request_failed", message: "Generation failed and the reservation was released." }, 502);
