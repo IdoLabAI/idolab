@@ -88,6 +88,9 @@ Deno.serve(async (req: Request) => {
   if (stale) claim.eq("avatar_generation_started_at", character.avatar_generation_started_at);
   const { data: claimed, error: claimError } = await claim.select("id").maybeSingle();
   if (claimError || !claimed) {
+    if (claimError?.code === "P0001" && claimError.message.startsWith("Free artwork")) {
+      return json({ error: "avatar_rate_limit", message: claimError.message }, 429);
+    }
     return json({ error: "avatar_claim_conflict", message: "The avatar request could not be claimed. Refresh the character and try again." }, 409);
   }
 
