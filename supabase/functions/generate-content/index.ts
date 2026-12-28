@@ -56,7 +56,7 @@ function isConfirmedPumpCreate(tx: any, mint: string, signature: string, wallets
 async function verifyLaunch(mint: string, signature: string, wallets: Set<string>): Promise<"verified" | "invalid" | "unavailable"> {
   if (!PUBKEY.test(mint) || !SIGNATURE.test(signature)) return "invalid";
   try {
-    const response = await fetch(Deno.env.get("SOLANA_RPC_URL") || "https://api.mainnet-beta.solana.com", {
+    const response = await fetch(Deno.env.get("SOLANA_RPC_URL") || "https://solana-rpc.publicnode.com", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }] }),

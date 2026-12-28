@@ -423,6 +423,8 @@ export default function Home() {
     const extension = tokenImage?.type === "image/png" ? "png" : tokenImage?.type === "image/webp" ? "webp" : "jpg";
     const imagePath = tokenImage ? `${userId}/${mint}.${extension}` : assigned.avatarPath!;
     try {
+      // Check the RPC before pinning metadata or asking for a wallet signature.
+      try { await connection.getLatestBlockhash("confirmed"); } catch { throw new Error("Solana RPC is temporarily unavailable. No transaction was signed or submitted. Please retry shortly."); }
       if (tokenImage) {
         const imageUpload = await supabase.storage.from("token-assets").upload(imagePath, tokenImage, {
           contentType: tokenImage.type, upsert: false,
@@ -507,9 +509,18 @@ export default function Home() {
         updated_at: new Date().toISOString(),
       }).eq("id", draftId).eq("user_id", userId);
 
-      const confirmation = await connection.confirmTransaction(signature, "confirmed");
-      if (confirmation.value.err) {
-        const message=`Transaction submitted but not confirmed. Check the signature before retrying: ${signature}`;setNotice(message);setLaunchError(message);
+      // Poll HTTP signature status rather than relying on a shared RPC WebSocket subscription.
+      let confirmation: "confirmed" | "failed" | "pending" = "pending";
+      for (let attempt=0; attempt<30; attempt++) {
+        try {
+          const status=(await connection.getSignatureStatuses([signature],{searchTransactionHistory:true})).value[0];
+          if(status?.err){confirmation="failed";break;}
+          if(status?.confirmationStatus==="confirmed" || status?.confirmationStatus==="finalized"){confirmation="confirmed";break;}
+        } catch { /* Preserve the submitted signature and retry only status reads. */ }
+        await new Promise(resolve=>setTimeout(resolve,2000));
+      }
+      if (confirmation !== "confirmed") {
+        const message=confirmation==="failed" ? `Solana reports the transaction failed. Check Solscan before attempting another launch: ${signature}` : `Transaction submitted; confirmation is pending. Check Solscan before retrying: ${signature}`;setNotice(message);setLaunchError(message);
         return;
       }
 

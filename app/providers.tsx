@@ -12,7 +12,8 @@ const TypedWalletProvider = WalletProvider as unknown as ComponentType<any>;
 const TypedWalletModalProvider = WalletModalProvider as unknown as ComponentType<any>;
 
 export function Providers({ children }: { children: ReactNode }) {
-  const endpoint = "https://api.mainnet-beta.solana.com";
+  // Shared mainnet RPC; use only a public (non-secret) endpoint in client-side configuration.
+  const endpoint = process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://solana-rpc.publicnode.com";
   const wallets = useMemo(() => [new PhantomWalletAdapter()], []);
   return (
     <TypedConnectionProvider endpoint={endpoint}>
