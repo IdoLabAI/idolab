@@ -18,25 +18,6 @@ Create a virtual character, give it a voice, and launch a Solana coin when youâ€
 
 Next.js 14, React 18, TypeScript, Solana Wallet Adapter, Supabase Auth/Postgres/Storage/Edge Functions, and Vercel.
 
-## Local development
-
-Requirements: Node.js 22 and npm.
-
-```bash
-npm install
-cp .env.example .env.local
-npm run dev
-```
-
-Set these browser-safe values in `.env.local`:
-
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` (the Supabase publishable key is also supported)
-
-Open [http://localhost:3000](http://localhost:3000).
-
-The current wallet-auth flow uses the deployed IDOLAB domain. Local wallet sign-in may require adding your local origin to Supabase Auth configuration.
-
 ## Deployment and services
 
 - **Vercel:** connect this repository and configure the two `NEXT_PUBLIC_SUPABASE_*` variables.
