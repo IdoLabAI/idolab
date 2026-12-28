@@ -7,7 +7,7 @@ import { useWallet, useConnection } from "@solana/wallet-adapter-react";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 
-type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; avatarUrl?: string; avatarStatus?: "not_started" | "generating" | "complete" | "failed"; avatarAttempts?: number; };
+type Character = { id: string; name: string; archetype: string; bio: string; look: string; style: "mira" | "kairo" | "custom"; source?: "demo" | "database"; avatarUrl?: string; avatarPath?: string; avatarStatus?: "not_started" | "generating" | "complete" | "failed"; avatarAttempts?: number; };
 type CoinDraft = { name: string; ticker: string; description: string; characterId: string | null; };
 type DbCharacter = { id: string; name: string; archetype: string; bio: string; look: string | null; style: string | null; avatar_path: string | null; avatar_status: "not_started" | "generating" | "complete" | "failed"; avatar_attempts: number; };
 
@@ -86,6 +86,7 @@ export default function Home() {
         id: row.id, name: row.name, archetype: row.archetype, bio: row.bio,
         look: row.look || "", style: row.style === "mira" || row.style === "kairo" ? row.style : "custom", source: "database",
         avatarUrl: row.avatar_path ? supabase.storage.from("token-assets").getPublicUrl(row.avatar_path).data.publicUrl : undefined,
+        avatarPath: row.avatar_path || undefined,
         avatarStatus: row.avatar_status || "not_started", avatarAttempts: row.avatar_attempts || 0,
       }));
       setCharacters([...starterCharacters, ...saved]);
@@ -161,13 +162,14 @@ export default function Home() {
         avatarStatus: current?.avatar_status || data?.status || "failed",
         avatarAttempts: current?.avatar_attempts ?? c.avatarAttempts ?? 0,
         avatarUrl: current?.avatar_path ? supabase.storage.from("token-assets").getPublicUrl(current.avatar_path).data.publicUrl : c.avatarUrl,
+        avatarPath: current?.avatar_path || c.avatarPath,
       } : c));
       setNotice(data?.message || error?.message || "Avatar generation failed. Your character is saved; retry is available if a free attempt remains.");
       return false;
     }
     const avatarUrl = data.avatar_url || (data.avatar_path ? supabase.storage.from("token-assets").getPublicUrl(data.avatar_path).data.publicUrl : undefined);
     setCharacters(prev => prev.map(c => c.id === characterId ? {
-      ...c, avatarUrl, avatarStatus: "complete", avatarAttempts: data.attempts_used ?? c.avatarAttempts ?? 1,
+      ...c, avatarUrl, avatarPath: data.avatar_path || c.avatarPath, avatarStatus: "complete", avatarAttempts: data.attempts_used ?? c.avatarAttempts ?? 1,
     } : c));
     setNotice("Character artwork generated and saved. IDOLAB covered your first avatar.");
     return true;
@@ -235,7 +237,7 @@ export default function Home() {
     }
     const ownershipCheck = await supabase.from("characters").select("id").eq("id", assigned.id).eq("user_id", userId).single();
     if (ownershipCheck.error || !ownershipCheck.data) { setNotice("That character is not owned by the connected wallet. Choose one of your own saved characters."); return; }
-    if (!tokenImage) { setNotice("Upload a PNG, JPG or WebP token image first."); return; }
+    if (!tokenImage && !assigned.avatarPath) { setNotice("Generate this character’s free avatar or upload a token image first."); return; }
     const buyAmount = Number(initialBuySol);
     if (!Number.isFinite(buyAmount) || buyAmount < 0.0001 || buyAmount > 10) { setNotice("Initial buy must be between 0.0001 and 10 SOL."); return; }
 
@@ -244,13 +246,15 @@ export default function Home() {
     const mint = mintKeypair.publicKey.toBase58();
     let draftId: string | null = null;
     let submittedSignature: string | null = null;
-    const extension = tokenImage.type === "image/png" ? "png" : tokenImage.type === "image/webp" ? "webp" : "jpg";
-    const imagePath = `${userId}/${mint}.${extension}`;
+    const extension = tokenImage?.type === "image/png" ? "png" : tokenImage?.type === "image/webp" ? "webp" : "jpg";
+    const imagePath = tokenImage ? `${userId}/${mint}.${extension}` : assigned.avatarPath!;
     try {
-      const imageUpload = await supabase.storage.from("token-assets").upload(imagePath, tokenImage, {
-        contentType: tokenImage.type, upsert: false,
-      });
-      if (imageUpload.error) throw new Error(`Image upload failed: ${imageUpload.error.message}`);
+      if (tokenImage) {
+        const imageUpload = await supabase.storage.from("token-assets").upload(imagePath, tokenImage, {
+          contentType: tokenImage.type, upsert: false,
+        });
+        if (imageUpload.error) throw new Error(`Image upload failed: ${imageUpload.error.message}`);
+      }
       const pinned = await supabase.functions.invoke("pin-token-metadata", {
         body: {
           image_path: imagePath,
@@ -426,11 +430,11 @@ export default function Home() {
             <div className="field"><label>TICKER</label><input maxLength={10} value={coin.ticker} onChange={e=>setCoin(p=>({...p,ticker:e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"")}))} placeholder="e.g. MIRA"/></div>
             <div className="field"><label>DESCRIPTION</label><textarea value={coin.description} onChange={e=>setCoin(p=>({...p,description:e.target.value}))} placeholder="Describe the coin and your character's world..."/></div>
             <div className="field"><label>YOUR CHARACTER FOR THIS COIN</label><select value={coin.characterId ?? ""} onChange={e=>setCoin(p=>({...p,characterId:e.target.value || null}))}><option value="">Choose one of your characters</option>{ownedCharacters.map(c=><option key={c.id} value={c.id}>{c.name} — {c.archetype}</option>)}</select><small>Only characters created and saved by this connected wallet can be attached to its coin. Other wallets’ characters and demo concepts cannot be selected.</small>{ownedCharacters.length === 0 && <button type="button" className="secondary-button full-button" onClick={()=>go("studio")}>Create and save your first character</button>}</div>
-            <div className="field"><label>TOKEN IMAGE</label><label className="upload-field"><Upload size={16}/><span>{tokenImage ? tokenImage.name : "Choose PNG, JPG or WebP image (max 5 MB)"}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTokenImage(e.target.files?.[0] || null)}/></label></div>
+            <div className="field"><label>TOKEN IMAGE</label><label className="upload-field"><Upload size={16}/><span>{tokenImage ? tokenImage.name : assigned?.avatarPath ? "Using generated character avatar · upload to replace" : "Generate a character avatar or upload PNG, JPG or WebP (max 5 MB)"}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>setTokenImage(e.target.files?.[0] || null)}/></label></div>
             <div className="field"><label>INITIAL BUY (SOL)</label><input type="number" min="0.0001" max="10" step="0.001" value={initialBuySol} onChange={e=>setInitialBuySol(e.target.value)}/><small>Paid directly by the connected wallet. Review the amount in Phantom before signing.</small></div>
             <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>IDOLAB pins the image and metadata to IPFS, requests a PumpPortal local transaction, then your connected wallet signs and pays. Pump.fun, network and any applicable trading fees are separate.</p></div></div>
             <button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft}>{savingCoinDraft ? "Saving…" : "Save launch draft"} <ArrowUpRight size={15}/></button>
-            <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || walletAuthBusy || !userId || !publicKey || !tokenImage}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
+            <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || walletAuthBusy || !userId || !publicKey || (!tokenImage && !assigned?.avatarPath)}>{launching ? "Waiting for wallet / network…" : "Launch token on Pump.fun"} <ArrowUpRight size={15}/></button>
             {launchResult && <div className="launch-result"><b>Launch confirmed</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a></div>}</div>
             <div className="launch-side"><div className="panel coin-preview"><div className="eyebrow">TOKEN PREVIEW</div><div className="coin-avatar">{assigned ? <Avatar style={assigned.style} name={assigned.name} compact imageUrl={assigned.avatarUrl}/> : <Sparkles/>}</div><h2>{coin.name || "Your token name"}</h2><div className="ticker-preview">${coin.ticker || "TICKER"}</div><p>{coin.description || "Your token description will appear here."}</p><div className="assigned-row"><span>CHARACTER</span><b>{assigned?.name || "Not assigned"}</b></div><div className="assigned-row"><span>NETWORK</span><b>Solana</b></div></div>
             <div className="panel checklist"><h3>Launch readiness</h3><div><Check size={15}/> Character selected</div><div><Check size={15}/> Token identity prepared</div><div className={publicKey ? "" : "pending-check"}>{publicKey ? <Check size={15}/> : <LockKeyhole size={15}/>} {publicKey ? "Wallet connected" : "Connect wallet"}</div><div><Check size={15}/> PumpPortal local launch flow ready</div><div className="pending-check"><LockKeyhole size={15}/> Creator-fee routing verification</div></div></div></div>
