@@ -210,3 +210,7 @@ html,body{background:#080a10;color:#f1f3fa}
 .studio-launch-cta h2{font:600 20px 'Space Grotesk',sans-serif;margin:0 0 6px;}.studio-launch-cta p{font-size:12px;color:#a0a9bd;margin:0;}
 @media(max-width:1050px){.unified-launch{grid-template-columns:minmax(0,1fr) minmax(220px,.65fr);gap:14px;}.unified-launch .launch-form{padding:18px;}.launch-submit-actions{grid-template-columns:1fr;}}
 @media(max-width:780px){.unified-launch{grid-template-columns:1fr;}.unified-launch .launch-form{padding:18px;}.unified-launch-side{grid-row:2;}.unified-launch .form-grid{grid-template-columns:1fr;}.unified-launch .field.full{grid-column:1;}.launch-artwork-action{align-items:flex-start;}.launch-portrait{width:min(260px,100%);}}
+
+.content-access-note{display:inline-flex;align-items:center;gap:6px;color:#a0a9bd;font-size:11px;line-height:1.5;padding:6px 0;}
+.content-access-note svg{flex-shrink:0;color:#ff8a9a;}
+.launch-result .primary-button{margin-top:9px;align-self:flex-start;}

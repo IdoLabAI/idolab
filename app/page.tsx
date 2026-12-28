@@ -56,12 +56,15 @@ export default function Home() {
   const [generationPrompt, setGenerationPrompt] = useState("Write a short, engaging social post introducing this character to their audience.");
   const [generatedContent, setGeneratedContent] = useState("");
   const [generating, setGenerating] = useState(false);
+  const [contentAccess, setContentAccess] = useState<{ userId: string; characterId: string; eligible: boolean; checking: boolean; reason?: string; message?: string } | null>(null);
+  const [contentAccessRetry, setContentAccessRetry] = useState(0);
+  const activeContentRef = useRef("");
   const [creatorBalance, setCreatorBalance] = useState<{ available_usd: number; reserved_usd: number; lifetime_funded_usd: number; lifetime_spent_usd: number } | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
   const [tokenImage, setTokenImage] = useState<File | null>(null);
   const [initialBuySol, setInitialBuySol] = useState("0.01");
   const [launching, setLaunching] = useState(false);
-  const [launchResult, setLaunchResult] = useState<{ mint: string; signature: string } | null>(null);
+  const [launchResult, setLaunchResult] = useState<{ mint: string; signature: string; status: "submitted" | "confirmed" } | null>(null);
   const wallet = useWallet();
   const { publicKey, signTransaction } = wallet;
   const { connection } = useConnection();
@@ -70,6 +73,9 @@ export default function Home() {
   const walletVerified = Boolean(walletAddress && userId && verifiedAddress === walletAddress && !walletAuthBusy);
   const visibleCharacters = walletVerified ? characters : starterCharacters;
   const selected = visibleCharacters.find(c => c.id === selectedId) || visibleCharacters[0];
+  activeContentRef.current = walletVerified ? `${userId}:${selected?.id}` : "";
+  const selectedAccess = contentAccess && contentAccess.userId === userId && contentAccess.characterId === selected?.id ? contentAccess : null;
+  const canGenerateContent = Boolean(walletVerified && selected?.source === "database" && selectedAccess?.eligible && !selectedAccess.checking);
   const ownedCharacters = visibleCharacters.filter(c => c.source === "database");
   const assigned = ownedCharacters.find(c => c.id === coin.characterId);
   const nav = [
@@ -171,6 +177,37 @@ export default function Home() {
     return () => { active = false; };
   }, [walletVerified, userId]);
 
+  // Content tools are rendered only after the server verifies an owned character's launch.
+  useEffect(() => {
+    setContentAccess(null);
+    if (section !== "studio" || !supabase || !walletVerified || !userId || selected?.source !== "database") return;
+    const client = supabase;
+    const characterId = selected.id;
+    const ownerId = userId;
+    let active = true;
+    setContentAccess({ userId: ownerId, characterId, eligible: false, checking: true });
+    const check = async () => {
+      try {
+        const { data, error } = await client.functions.invoke("generate-content", { body: { action: "check_access", character_id: characterId } });
+        if (!active) return;
+        setContentAccess({
+          userId: ownerId, characterId, checking: false, eligible: !error && data?.eligible === true,
+          reason: error ? "check_failed" : data?.reason,
+          message: error ? "Launch verification is unavailable. Please retry." : data?.message,
+        });
+      } catch {
+        if (active) setContentAccess({ userId: ownerId, characterId, checking: false, eligible: false, reason: "check_failed", message: "Launch verification is unavailable. Please retry." });
+      }
+    };
+    void check();
+    return () => { active = false; };
+  }, [section, walletVerified, userId, selected?.id, selected?.source, selected?.avatarStatus, launchResult?.status, contentAccessRetry]);
+
+  useEffect(() => {
+    setGeneratedContent("");
+    setGenerationPrompt("Write a short, engaging social post introducing this character to their audience.");
+  }, [userId, selected?.id]);
+
   const generateInitialAvatar = async (characterId: string) => {
     if (!supabase || !walletVerified || avatarGeneratingId) return false;
     const address = walletAddress;
@@ -241,16 +278,29 @@ export default function Home() {
 
   const generateContent = async () => {
     if (!supabase || !walletVerified || !userId) { setNotice("Connect and verify your Solana wallet first. Content generation uses the wallet owner’s character balance."); return; }
-    if (!selected || selected.source !== "database") { setNotice("Save this character to your account before generating content."); return; }
+    if (!selected || !canGenerateContent) { setNotice("Create this character and launch its coin before generating content."); return; }
     if (!generationPrompt.trim()) { setNotice("Enter a content brief first."); return; }
+    if (generating) return;
+    const contentKey = activeContentRef.current;
     setGenerating(true); setGeneratedContent(""); setNotice("");
     const { data, error } = await supabase.functions.invoke("generate-content", {
       body: { prompt: generationPrompt.trim(), character_id: selected.id, job_type: "text" },
       headers: { "Idempotency-Key": crypto.randomUUID() },
     });
     setGenerating(false);
-    if (error) { setNotice(`Generation unavailable: ${error.message}. Check creator funding and AI provider configuration.`); return; }
-    if (data?.error) { setNotice(data.message || data.error); return; }
+    if (activeContentRef.current !== contentKey) return;
+    if (error || data?.error) {
+      let details = data;
+      try {
+        const response = (error as { context?: Response } | null)?.context;
+        if (response) details = await response.clone().json();
+      } catch { /* Fall back to the generic invocation error. */ }
+      if (["coin_launch_required", "coin_launch_not_verified", "launch_verification_pending", "character_artwork_required", "character_not_found_or_not_owned", "solana_wallet_required"].includes(details?.error)) {
+        setContentAccessRetry(v => v + 1);
+      }
+      setNotice(details?.message || error?.message || details?.error || "Content generation is unavailable.");
+      return;
+    }
     setGeneratedContent(data.output || "");
     setNotice(`Content generated. Creator account charged $ ${Number(data.charged_usd || 0).toFixed(6)}.`);
   };
@@ -344,7 +394,7 @@ export default function Home() {
         preflightCommitment: "confirmed",
       });
       submittedSignature = signature;
-      setLaunchResult({ mint, signature });
+      setLaunchResult({ mint, signature, status: "submitted" });
       await supabase.from("coin_drafts").update({
         status: "submitted",
         token_mint: mint,
@@ -367,6 +417,8 @@ export default function Home() {
         launched_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }).eq("id", draftId).eq("user_id", userId);
+      setLaunchResult({ mint, signature, status: "confirmed" });
+      setSelectedId(assigned.id);
       if (saved.error) {
         setNotice(`Token confirmed, but the launch receipt could not be saved: ${saved.error.message}`);
       } else {
@@ -451,18 +503,17 @@ export default function Home() {
             <div className="panel character-detail"><div className="detail-top"><div><div className="eyebrow">VIRTUAL TALENT PROFILE</div><h2>{selected?.name || "Select a character"}</h2></div><span className="draft-tag"><span/> {selected?.source === "database" ? "SAVED PROFILE" : "SAMPLE CONCEPT"}</span></div>
               <div className="character-stage"><div className="stage-topline"><span><Radio size={12}/> CHARACTER PREVIEW</span><span>PERSONA PREVIEW</span></div><Avatar style={selected?.style || "custom"} name={selected?.name || "IDOL"} imageUrl={selected?.avatarUrl}/><div className="stage-bottom"><div><span>PERSONA TYPE</span><b>{selected?.archetype}</b></div><div className="stage-controls"><span><Mic2 size={14}/></span><span><Headphones size={14}/></span><span><Heart size={14}/></span></div></div></div>
               <div className="profile-copy"><label>PERSONALITY</label><p>{selected?.bio}</p><label>VISUAL DESIGN</label><p>{selected?.look || "Custom avatar concept. Add a visual direction to define the look."}</p></div>
-              <div className="detail-actions">{selected?.source === "database" && selected.avatarStatus !== "complete" && <button className="quiet-button" disabled={avatarGeneratingId === selected.id || (selected.avatarStatus === "failed" && (selected.avatarAttempts || 0) >= 2)} onClick={() => void generateInitialAvatar(selected.id)}><WandSparkles size={15}/> {avatarGeneratingId === selected.id || selected.avatarStatus === "generating" ? "Generating avatar…" : selected.avatarStatus === "failed" ? "Retry free avatar" : "Generate free avatar"}</button>}<button className="secondary-button" disabled={characterBusy || launching} onClick={() => {if(selected?.source === "database" && walletVerified){editCoin({characterId:selected.id});go("launch");}else{go("launch");}}}>{selected?.source === "database" && walletVerified ? "Use for my coin" : "Create your own character & coin"} <ArrowUpRight size={15}/></button><button className="quiet-button" onClick={() => setNotice("Your initial avatar is covered by IDOLAB. Additional artwork variations and content generation use this character’s available balance.")}><WandSparkles size={15}/> Generate assets <LockKeyhole size={13}/></button></div>
-              <div className="generation-panel">
+              <div className="detail-actions">{selected?.source === "database" && selected.avatarStatus !== "complete" && <button className="quiet-button" disabled={avatarGeneratingId === selected.id || (selected.avatarStatus === "failed" && (selected.avatarAttempts || 0) >= 2)} onClick={() => void generateInitialAvatar(selected.id)}><WandSparkles size={15}/> {avatarGeneratingId === selected.id || selected.avatarStatus === "generating" ? "Generating avatar…" : selected.avatarStatus === "failed" ? "Retry free avatar" : "Generate free avatar"}</button>}<button className="secondary-button" disabled={characterBusy || launching} onClick={() => {if(selected?.source === "database" && walletVerified){editCoin({characterId:selected.id});go("launch");}else{go("launch");}}}>{selected?.source === "database" && walletVerified ? "Use for my coin" : "Create your own character & coin"} <ArrowUpRight size={15}/></button>{walletVerified && selected?.source === "database" && !canGenerateContent && <span className="content-access-note"><LockKeyhole size={13}/> {selectedAccess?.checking ? "Checking coin launch…" : selectedAccess?.message || "Content unlocks after coin launch."}</span>}{walletVerified && selected?.source === "database" && !canGenerateContent && selectedAccess?.reason && ["launch_verification_pending", "launch_lookup_failed", "check_failed"].includes(selectedAccess.reason) && <button className="quiet-button" onClick={()=>setContentAccessRetry(v=>v+1)}>Retry launch verification</button>}</div>
+              {canGenerateContent && <div className="generation-panel">
                 <div className="eyebrow">CHARACTER CONTENT</div>
                 <h3>Generate a post</h3>
                 <p>Text generation reserves this character's available balance before calling the AI provider.</p>
                 <textarea value={generationPrompt} onChange={e=>setGenerationPrompt(e.target.value)} placeholder="Describe the post you want..."/>
-                <button className="primary-button" onClick={generateContent} disabled={generating || selected?.source !== "database" || !walletVerified}>
+                <button className="primary-button" onClick={generateContent} disabled={generating || !canGenerateContent}>
                   {generating ? "Generating…" : "Generate content"} <WandSparkles size={15}/>
                 </button>
                 {generatedContent && <div className="generated-output"><label>GENERATED CONTENT</label><p>{generatedContent}</p><button className="quiet-button" onClick={() => { void navigator.clipboard.writeText(generatedContent); setNotice("Generated content copied."); }}>Copy content</button></div>}
-                {selected?.source !== "database" && <small>Save this persona under your connected wallet to enable generation.</small>}
-              </div>
+              </div>}
             </div>
           </div>
           <div className="studio-launch-cta panel"><div><h2>Make a character of your own.</h2><p>Create the identity and its coin in one launch.</p></div><button className="primary-button" onClick={() => go("launch")}>Create coin <ArrowUpRight size={15}/></button></div>
@@ -505,9 +556,9 @@ export default function Home() {
                 <div className="field"><label htmlFor="initial-buy">INITIAL BUY (SOL)</label><input id="initial-buy" type="number" min="0.0001" max="10" step="0.0001" value={initialBuySol} disabled={launching || Boolean(launchResult)} onChange={e=>setInitialBuySol(e.target.value)}/><small>Paid directly by your connected wallet. Review all transaction costs before signing.</small></div>
                 <div className="launch-warning"><Wallet size={17}/><div><b>Wallet-signed mainnet launch</b><p>Your wallet signs and pays for the coin launch and initial buy. Network and applicable platform fees are separate. Generating your character does not send a transaction.</p></div></div>
                 <div className="launch-submit-actions"><button className="secondary-button full-button" onClick={saveCoinDraft} disabled={savingCoinDraft || characterBusy || launching || !walletVerified || !assigned || !tokenReady || Boolean(launchResult)}>{savingCoinDraft ? "Saving…" : "Save draft"} <ArrowUpRight size={15}/></button>
-                <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || characterBusy || !walletVerified || !avatarReady || !tokenReady || Boolean(launchResult)}>{launching ? "Waiting for wallet / network…" : launchResult ? "Coin launched" : "Launch coin on Pump.fun"} <ArrowUpRight size={15}/></button></div>
+                <button className="primary-button full-button launch-button" onClick={launchToken} disabled={launching || characterBusy || !walletVerified || !avatarReady || !tokenReady || Boolean(launchResult)}>{launching ? "Waiting for wallet / network…" : launchResult ? (launchResult.status === "confirmed" ? "Coin launched" : "Launch submitted") : "Launch coin on Pump.fun"} <ArrowUpRight size={15}/></button></div>
                 {!launchResult && <p className="launch-status">{!walletVerified ? "Connect and verify your wallet to create and launch." : !avatarReady ? "Generate your character’s artwork before launching." : !tokenReady ? "Enter a coin name and ticker to continue." : "Ready to review the wallet transaction."}</p>}
-                {launchResult && <div className="launch-result"><b>Launch confirmed</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a></div>}
+                {launchResult && <div className="launch-result"><b>{launchResult.status === "confirmed" ? "Launch confirmed" : "Launch submitted · awaiting confirmation"}</b><span>Mint: {launchResult.mint}</span><span>Tx: {launchResult.signature}</span><a href={`https://pump.fun/coin/${launchResult.mint}`} target="_blank" rel="noreferrer">Open token on Pump.fun <ExternalLink size={12}/></a><a href={`https://solscan.io/tx/${launchResult.signature}`} target="_blank" rel="noreferrer">View transaction <ExternalLink size={12}/></a>{launchResult.status === "confirmed" && <button className="primary-button" onClick={()=>{if(assigned)setSelectedId(assigned.id);go("studio");}}>Open character studio <ArrowUpRight size={15}/></button>}</div>}
               </section>
             </div>
             <aside className="launch-side unified-launch-side">
