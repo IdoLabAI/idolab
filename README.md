@@ -2,7 +2,7 @@
 
 Create a virtual character, give it a voice, and launch a Solana coin when you’re ready.
 
-[Live app](https://idolab.vercel.app) · [Explore coins](https://idolab.vercel.app/?explore=1)
+[Live app](https://idolab.vercel.app)
 
 ![Build](https://github.com/IdoLabAI/idolab/actions/workflows/build.yml/badge.svg)
 
