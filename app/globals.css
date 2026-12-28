@@ -137,3 +137,5 @@ html,body{background:#080a10;color:#f1f3fa}
 .balance-card{background:#101522;border-color:#ffffff16}.balance-card span,.balance-card small{color:#929bad}.balance-card strong{color:#f1f3fa}
 .rule-row p{color:#929bad}.launch-result{background:#101d20;border-color:#426e72;color:#d4f1ed}
 @media(max-width:700px){.studio-hero{background:linear-gradient(135deg,#111622,#10131c 68%,#171526)}}
+
+.avatar-generated-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:22px;z-index:5;background:#11131c}.avatar-label{z-index:6;text-shadow:0 2px 8px #000}
