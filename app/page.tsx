@@ -612,6 +612,7 @@ export default function Home() {
 
     <section className="main-panel">
       <header className="topbar"><button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X/> : <Menu/>}</button><div className="breadcrumb">Character space <ChevronRight size={14}/><b>{nav.find(n => n.id === section)?.label}</b></div><div className="top-actions">
+        <a className="top-ca-link" href="https://pump.fun/coin/Fb7cZcFoCPqN2LsjBB8vBvjnkpNKrtDuTj7ijkhQpump" target="_blank" rel="noreferrer" title="Fb7cZcFoCPqN2LsjBB8vBvjnkpNKrtDuTj7ijkhQpump" aria-label="Coin contract address Fb7cZcFoCPqN2LsjBB8vBvjnkpNKrtDuTj7ijkhQpump">CA: Fb7cZcFoCPqN2LsjBB8vBvjnkpNKrtDuTj7ijkhQpump</a>
         <a className="top-social-link" href="https://x.com/IdoLabAI" target="_blank" rel="noreferrer">X</a>
         <a className="top-social-link" href="https://github.com/IdoLabAI/idolab" target="_blank" rel="noreferrer">GitHub</a>
         <span className="network-tag"><span/> SOLANA</span>
