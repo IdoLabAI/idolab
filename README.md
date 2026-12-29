@@ -6,6 +6,8 @@ Create a virtual character, give it a voice, and launch a Solana coin when youâ€
 
 [Live app](https://idolab.vercel.app)
 
+**Current coin CA:** [`Fb7cZcFoCPqN2LsjBB8vBvjnkpNKrtDuTj7ijkhQpump`](https://pump.fun/coin/Fb7cZcFoCPqN2LsjBB8vBvjnkpNKrtDuTj7ijkhQpump)
+
 ![Build](https://github.com/IdoLabAI/idolab/actions/workflows/build.yml/badge.svg)
 
 ## What it does
